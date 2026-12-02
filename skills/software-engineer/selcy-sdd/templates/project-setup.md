@@ -64,6 +64,41 @@ Rules:
 - Production env values come from the engineer, never invented. Ask for each one by name from the env var table.
 - If a value is not ready yet (a database not provisioned, a key not generated), ask whether to defer the whole deploy, not whether to ship a placeholder value. A deploy with a missing secret is a broken deploy, not a partial one.
 - A failed build here is expected and cheap: the app is a placeholder. Fix it here, in this feature, rather than inside a later feature that never planned for it.
+- Record the rollback strategy Stage 5c chose — retained previous tag, migration down script, or feature kill switch — alongside the deploy, so the first deploy is also the first time the way back is stated. A first deploy with no stated way back sets the pattern for every deploy after it.
+
+## CI
+
+Write the workflow file that runs the checks Stage 5c chose, on the same
+trigger Stage 5c chose for deploys. `.github/workflows/ci.yml` for GitHub;
+the equivalent pipeline file for another host, named in the handoff.
+
+<CI_WORKFLOW_STEPS>
+
+The order in this feature is deliberate: the deploy runs first, so CI has
+something real to verify — a workflow that green-lights a deploy that has
+never happened is a workflow that checks nothing.
+
+1. Run the exact checks Stage 5c named: lint and typecheck, or lint and
+   typecheck plus the test suite. Do not add a check the decision did not
+   name; a CI that runs more than the local suite makes the two disagree,
+   and the builder stops trusting both.
+2. Use the deploy trigger as the CI trigger, so a check that passes is a
+   deploy that is allowed to run. The two triggers drifting apart is how a
+   change ships under a green badge while CI never ran on it.
+3. Publish the status to the README as `![CI](…)`, so the badge is part of
+   the repo the engineer actually reads.
+
+Rules:
+- **A badge that never updates means CI that never runs.** An unchanged
+  badge is the visible signal that something downstream stopped — it is the
+  one CI failure the engineer can see without opening GitHub. Keep it.
+- **CI is third party to the builder.** Local checks are self-reported; CI
+  runs on a machine the builder cannot negotiate with. When the two
+  disagree, CI is the answer and the local run is the thing to fix.
+- **No checks yet (Prototype, or lint and typecheck only by tier)** is a
+  valid state — then this section is skipped and the handoff says so. An
+  empty workflow file is worse than none: it passes always and silently
+  becomes a license to skip thinking about it.
 
 ## Commit and Push
 

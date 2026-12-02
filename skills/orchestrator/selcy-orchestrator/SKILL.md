@@ -11,7 +11,7 @@ description: "Turns an approved @selcy-sdd spec bundle into a kanban board of fe
 - [The worker has no memory between ticks](#the-worker-has-no-memory-between-ticks)
 - [The trigger](#the-trigger)
 - [Prerequisites](#prerequisites)
-- [The twelve skills, and what this orchestrator does with each](#the-twelve-skills-and-what-this-orchestrator-does-with-each)
+- [The twelve skills, and what this orchestrator does with each](#the-twelve-skills-and-what-this-orchestrator-does-with-each) — the twelve it can route. See "The two it never touches" for `@selcy-brainstorm` and `@selcy-orchestrator-ops`.
 - [Phase A: Bootstrap the board](#phase-a-bootstrap-the-board)
   - [A0. Confirm the gate state](#a0-confirm-the-gate-state)
   - [A1. Create one card per remaining feature](#a1-create-one-card-per-remaining-feature)
@@ -19,6 +19,7 @@ description: "Turns an approved @selcy-sdd spec bundle into a kanban board of fe
 - [Phase B: The worker loop](#phase-b-the-worker-loop)
   - [B0. Read the card](#b0-read-the-card)
   - [B0b. Where design runs](#b0b-where-design-runs--the-one-delegated-skill-with-a-choice)
+  - [B0c. Read-only scouts — when the reading is the work](#b0c-read-only-scouts--when-the-reading-is-the-work)
   - [B1. Delegate one feature](#b1-delegate-one-feature)
   - [B2. Read the result](#b2-read-the-result)
   - [B2b. The fix loop, when the failure is a bug](#b2b-the-fix-loop-when-the-failure-is-a-bug)
@@ -48,7 +49,7 @@ It exists because the selcy loop is deliberately one feature per chat, and a hum
 
 Every `opencode run` creates a session, and those sessions are how the engineer reviews what happened. Left unmanaged, one feature ends up as `feat-04`, `feat-04-r1`, `feat-04-r2` running side by side, and the engineer cannot tell which one is real. Four rules prevent that:
 
-**The session prefix comes from the project directory.** Every session this worker creates carries the project's own prefix, derived once per project from the directory name (`/root/workspaces/agent-build/ambar` → `ambar`, `…/bmkg` → `bmkg`), then recorded in `context/progress-tracker.md` and the first card so every tick and every wave reuses it. `feat-<NN>-<slug>` below means `<prefix>-<NN>-<slug>` — `ambar-04-order-input-manual`, `bmkg-08-test`. A project may adopt any prefix it wants (`bmkg-cp<NN>` ran for months and was fine); what is forbidden is two prefixes in one project, because then the drift check cannot recognize its own sessions and the engineer cannot grep the list. Skill prefixes in this document are written as `feat-` for readability; substitute the project's recorded prefix.
+**The session prefix comes from the project directory.** Every session this worker creates carries the project's own prefix, derived once per project from the directory name (`/root/workspaces/agent-build/inventory` → `inventory`, `…/weather-dashboard` → `weather-dashboard`), then recorded in `context/progress-tracker.md` and the first card so every tick and every wave reuses it. `feat-<NN>-<slug>` below means `<prefix>-<NN>-<slug>` — `inventory-04-order-input-manual`, `dash-08-test`. A project may adopt any prefix it wants (`<project>-cp<NN>` ran for months and was fine); what is forbidden is two prefixes in one project, because then the drift check cannot recognize its own sessions and the engineer cannot grep the list. Skill prefixes in this document are written as `feat-` for readability; substitute the project's recorded prefix.
 
 | Kind of work | Session | Why |
 | --- | --- | --- |
@@ -67,7 +68,7 @@ So the worker treats its own turn as stateless and writes everything the next ti
 
 - **The build session id** → a card comment and the card metadata, written before the run finishes, not after.
 - **The skill prefix the build harness loads** (`@` or `/`) → a card comment, the card metadata, and `context/progress-tracker.md`, detected once per project and reused on every delegation after that. Without this, every tick re-derives or guesses how to load a skill, and a wrong prefix silently turns the delegation into a hand-rolled prompt.
-- **The session prefix** (derived from the project directory name: `ambar`, `bmkg`) → a card comment, the card metadata, and `context/progress-tracker.md`, derived once per project and reused for every session title after that. Without it, drift checks cannot recognize their own sessions and the engineer cannot grep the session list by project.
+- **The session prefix** (derived from the project directory name: `inventory`, `weather-dashboard`) → a card comment, the card metadata, and `context/progress-tracker.md`, derived once per project and reused for every session title after that. Without it, drift checks cannot recognize their own sessions and the engineer cannot grep the session list by project.
 - **The review and test model choices** → a card comment, asked once and reused.
 - **The block reason and the resume command** → the card, and also the reply to the engineer.
 - **Feature progress** → `context/progress-tracker.md`, which is the file B0 reads first for exactly this reason.
@@ -100,7 +101,7 @@ When `context/` is missing or empty at Phase A0, do not stop and do not name the
 
 ## The twelve skills, and what this orchestrator does with each
 
-The suite has twelve skills and this orchestrator has exactly two relationships to them. Knowing which is which is the whole routing problem, because getting it backwards is the failure mode: delegating a skill that should only be named means the worker makes a decision that belongs to the engineer, and naming a skill that should be delegated means the worker parks the run overnight for a fix the contract already authorized.
+The suite has fourteen skills. Two of them this orchestrator never routes at all (below, "The two it never touches"). The twelve it can route are the whole routing problem, and this orchestrator has exactly two relationships to them. Knowing which is which is the whole routing problem, because getting it backwards is the failure mode: delegating a skill that should only be named means the worker makes a decision that belongs to the engineer, and naming a skill that should be delegated means the worker parks the run overnight for a fix the contract already authorized.
 
 | Skill | Relationship | Why
 | --- | --- | --- |
@@ -117,11 +118,13 @@ The suite has twelve skills and this orchestrator has exactly two relationships 
 | `@selcy-sync` | **Delegates to it, after each wave lands.** | Reconciles the tracker and detects drift between standards files and the specs that inherit them. Read-and-report work: it never rewrites a spec, so there is no decision to steal. When it *reports* stale specs, regenerating them is `@selcy-sdd`'s job and may surface an owed decision — so the worker reports the stale list to the engineer and names `@selcy-sdd specs`. |
 | `@selcy-deploy` | **Never runs it. Names it.** | Deploy/handoff time. It runs preflight checks and writes the runbook; the orchestrator names it when the tracker says every feature is done and a deploy or handoff is next. |
 
-**The rule behind the table:** the orchestrator delegates the skills that execute work — design when the spec carries a `## Design Reference`, implement, check, test, debug when the failure is a bug, debt's record pass, sync's drift pass after each wave — and names the ones that decide or rewrite contracts: `@selcy-sdd`, `@selcy-audit`, `@selcy-sdd change`, `@selcy-grill`, and `@selcy-design full` (the batch call is the engineer's trade-off to accept, never the worker's). Get this backwards and the loop breaks in opposite directions: a worker that runs `@selcy-grill` answers an owed decision on the engineer's behalf, and a worker that names `@selcy-debug` when a red test has a spec-defined fix parks the whole run overnight for a decision the engineer already made when they wrote the standards.
+**The rule behind the table:** the orchestrator delegates the skills that execute work — design when the spec carries a `## Design Reference`, implement, check, test, debug when the failure is a bug, debt's record pass, sync's drift pass after each wave — and names the ones that decide or rewrite contracts: `@selcy-sdd`, `@selcy-audit`, `@selcy-sdd change`, `@selcy-grill`, `@selcy-deploy`, and `@selcy-design full` (the batch call is the engineer's trade-off to accept, never the worker's). That is seven delegating rows and five naming rows, and every one of the twelve appears in exactly one. Get this backwards and the loop breaks in opposite directions: a worker that runs `@selcy-grill` answers an owed decision on the engineer's behalf, and a worker that names `@selcy-debug` when a red test has a spec-defined fix parks the whole run overnight for a decision the engineer already made when they wrote the standards.
+
+**The two it never touches.** `@selcy-brainstorm` runs before any bundle exists, so there is nothing to route it against — it feeds the interview at `@selcy-sdd` time, and once `context/` exists you are past it. `@selcy-orchestrator-ops` is the on-call layer around the board, driven by the engineer watching a stalled card, not a stage the worker schedules. Neither is a relationship this orchestrator picks; both sit outside the table above.
 
 **The one line that decides which side a failure falls on: does the contract already say what correct is?** If yes — the spec names the behavior, the standards file names the rule, the data model names the field — the failure is execution work and the worker delegates the fix. If no, the failure is an owed decision and the worker blocks. Not existing status quo prejudice, not a guess about what the engineer would prefer: the written contract is the test.
 
-**This skill is not a procedural skill, and reading it like one is the mistake.** The other eleven are procedures: strict steps, strict gates, run them the same way every time. Strictness is what makes them safe unattended inside a build. This skill is the manager layer above them, and a manager's job is judgment — when to delegate, when to fix, when to escalate. A human engineering manager does not wake the VP because a test is red for a reason the spec already names, and does not silently change the auth model because the builder asked. So: **this worker may execute against any contract that is already written down, and may not author one.** The four named-only skills (`@selcy-sdd`, `@selcy-audit`, `@selcy-sdd change`, `@selcy-grill`) are exactly the ones that create or rewrite contract — the owner's domain, every time. `@selcy-design full` is named too, not run: choosing the batch trade-off is the engineer's call, never imposed by the worker. Everything else is a tool the worker picks as the situation requires, bounded by that one line, not by a fixed table of "these seven, only ever these seven."
+**This skill is not a procedural skill, and reading it like one is the mistake.** The other thirteen are procedures: strict steps, strict gates, run them the same way every time. Strictness is what makes them safe unattended inside a build. This skill is the manager layer above them, and a manager's job is judgment — when to delegate, when to fix, when to escalate. A human engineering manager does not wake the VP because a test is red for a reason the spec already names, and does not silently change the auth model because the builder asked. So: **this worker may execute against any contract that is already written down, and may not author one.** The five named-only skills (`@selcy-sdd`, `@selcy-audit`, `@selcy-sdd change`, `@selcy-grill`, `@selcy-deploy`) are exactly the ones that create or rewrite contract, or in deploy's case stand at the handoff boundary — the owner's domain, every time. `@selcy-design full` is named too, not run: choosing the batch trade-off is the engineer's call, never imposed by the worker. Everything else is a tool the worker picks as the situation requires, bounded by that one line, not by a fixed table of "these seven, only ever these seven."
 
 ## Phase A: Bootstrap the board
 
@@ -209,7 +212,7 @@ part of the delivery. So bootstrap reports them, in the same message as the
 URL, and every report after that keeps them attached:
 
 - **The seed credentials.** Read where the project keeps them — `SEED_USER_EMAIL` / `SEED_USER_PASSWORD` env vars, a seed script (`scripts/seed-admin.ts`), or the bundle's auth spec. Report the email and password the engineer types into the login page, once, at bootstrap, and repeat them in the completion report of the feature that built or changed the auth surface.
-- **A seeded account that cannot be logged into is not a credential.** Rows generated by a mock-data seeder with random emails and no usable password (ambar's first run produced ten thousand of them) are not credentials — they are data. When that is all the database holds, the worker seeds one real, known-password account and reports it. The engineer never has to guess, grep the code, or open a database client to see their own product.
+- **A seeded account that cannot be logged into is not a credential.** Rows generated by a mock-data seeder with random emails and no usable password (one project's first run produced ten thousand of them) are not credentials — they are data. When that is all the database holds, the worker seeds one real, known-password account and reports it. The engineer never has to guess, grep the code, or open a database client to see their own product.
 - **Never report a production secret.** These are dev-seed credentials for the LAN preview, distinct from anything the deploy carries. If the project has no separate dev credential, that is an owed decision, not an excuse to hand out the production one.
 
 ### A2. Report and finish
@@ -236,13 +239,13 @@ The comment thread is also where this card's own history lives. Before delegatin
 
 This is the difference between one session per feature and three. If you skip this check, a worker that crashed mid-build spawns a sibling session, the engineer sees two sessions for one feature, and neither holds the full picture.
 
-**Drift check: the card is not the only place a session id can hide.** Before creating any session, list the project's opencode sessions (`opencode session list --format json`, in the project directory) and look for one whose title carries this feature's prefix — `<project-prefix>-<NN>` using the project's recorded prefix (`ambar-04…`, `bmkg-cp08…`), never a guessed prefix.
+**Drift check: the card is not the only place a session id can hide.** Before creating any session, list the project's opencode sessions (`opencode session list --format json`, in the project directory) and look for one whose title carries this feature's prefix — `<project-prefix>-<NN>` using the project's recorded prefix (`inventory-04…`, `dash-cp08…`), never a guessed prefix.
 
 - **One exists, the card has no id** → adopt it as the build session and write it into the card. Do not create a new one.
 - **Several exist** → a past tick already violated the one-session rule. Adopt the most recent as the build session, and **name the duplicates in the report** so the engineer can see what was forked and when. Never delete them.
 - **None exist** → first attempt. Proceed with B1a.
 
-The reason is B1b's: a build that errored is resumed with `--session`, never restarted as `-build2` or `-r1` — BMKG accumulated six sessions for one checkpoint that way, each re-reading the bundle the previous already held.
+The reason is B1b's: a build that errored is resumed with `--session`, never restarted as `-build2` or `-r1` — one project accumulated six sessions for one checkpoint that way, each re-reading the bundle the previous already held.
 
 ### B0b. Where design runs — the one delegated skill with a choice
 
@@ -277,6 +280,62 @@ Design is the **only** skill with this choice. A worker that runs
 `@selcy-implement` in its own session is a worker writing app code around
 the loop; a worker that runs `@selcy-check` or `@selcy-test` in its own
 session is a worker reviewing its own work. Those three always delegate.
+
+### B0c. Read-only scouts — when the reading is the work
+
+Four jobs in this loop are pure reading of a large input, and the reading is
+all the worker needs from them. Each one eats a worker turn's budget on
+transit before any decision happens:
+
+1. **Triage of a failed build transcript** (B2/B4) — read the session output
+   to separate a *bug* (the contract already defines correct) from an *owed
+   decision* (the bundle is silent). A long transcript costs most of a turn
+   just to be scrolled.
+2. **Session forensics** (B1b) — pick which session is the real build for a
+   feature, from the project's session list, before resuming.
+3. **Wave-overlap detection** — grep each spec's `## Named services and
+   surfaces` for a module, migration, or config file another feature in the
+   same wave also names, before parallelism is decided.
+4. **Contract-drift check** — `git diff --stat context/` after a builder
+   exit, to see whether a build session edited the contracts.
+
+When the input is a large read and the output is findings, the worker can
+spawn a **scout** — a subagent on the **cheapest model**, read-only, that
+reads and reports. This is the same convention the delegated skills already
+hold: `@selcy-check` spawns its reviewer "on the cheapest tier that can read
+a diff… It returns findings; it writes nothing", and `@selcy-implement`
+holds that "the only subagents are read only scouts for exploring a large
+codebase, on the cheapest model". The orchestrator is not inventing a rule
+here; it is using a convention the corpus already decided.
+
+The limits are the convention's, and they are what keep a scout from
+becoming a second delegation path:
+
+- **Read-only.** A scout reads; it writes nothing — no code, no card, no
+  `context/` edit. A scout that writes is a second worker, and
+  `@selcy-orchestrator` delegating to itself is the loop this skill exists
+  to prevent.
+- **Cheapest model.** Findings need reading comprehension, not range. A
+  scout on the build model spends the budget it was meant to save.
+- **Never answers an owed decision.** A scout reports what the transcript
+  says; the worker still blocks the card and the engineer still decides. A
+  scout that concludes "so deploy X" has answered a decision that is not
+  its call.
+- **Findings reach the card before this turn ends.** The worker has no
+  memory between ticks — a finding that lives only in this turn's context
+  is gone by the next one. The worker writes the scout's findings to the
+  card as a comment **and** summarizes them in its reply, naming the feature
+  and the session or file that was read.
+- **Never a delegation substitute.** Execution work — build, review, test,
+  verify — still goes through `opencode run` carrying the skill. A scout
+  only reads. When a harness has no subagents, the worker reads inline and
+  says so in the report, the same way `@selcy-check` falls back to an inline
+  review and names it.
+
+**Scout output is findings, not a verdict.** "Transcript line 400 shows the
+builder exiting on the missing env var, which Stage 5c names — bug, not
+decision" is a finding. "Resume session `abc123`, it is the real build" is a
+finding. "Ship it" is not.
 
 ### B1. Delegate one feature
 
@@ -554,9 +613,18 @@ If the failure came from review or test, name those sessions in the block reason
 - Never runs any of the contract-editing skills in its own session. The ones it delegates — `@selcy-design` (only when the spec carries a `## Design Reference` and the feature has no `design/NN-*.md` yet; never `@selcy-design full`, which is the engineer's batch call), `@selcy-implement`, `@selcy-check`, `@selcy-test`, `@selcy-debug` (bug failures, max two rounds), `@selcy-debt` (record only), `@selcy-sync` (drift pass after each wave) — run inside the delegated `opencode run` sessions, on the models it chose. The four it never runs, only names: `@selcy-sdd`, `@selcy-audit`, `@selcy-sdd change`, `@selcy-grill`. `@selcy-sdd` is the single gated exception: it fires exactly once per project, at bootstrap, when there is no `context/` bundle to read — after that the gate closes and it is named like the rest. The orchestrator delegating to itself is the loop it exists to prevent, and a worker that runs `@selcy-grill` is a worker answering an owed decision on the engineer's behalf. `@selcy-design` is the one skill with a runner choice: delegated by default, but the engineer can direct it to run in this Hermes session (B0b) because its deliverable is visual and belongs in the chat.
 - Never creates a second build session for a feature that already has one (B1b: resume, never restart; B0: check the list first).
 - Never lets the reviewer or the tester edit implementation code. They report; the build session fixes.
+- Never lets a scout write or decide — read-only, cheapest model, findings to the card before the turn ends.
 - Never deletes a session the engineer may need. Probe and smoke sessions are the engineer's signal that something ran; deleting them silently is why the engineer stops trusting the session list. Name them in the report instead.
 - Never gives a time estimate for a build. A build's duration depends on the model, the provider, the feature's real size, and how many owed decisions surface, none of which the worker can see. An estimate the engineer arranges their day around and then misses is worse than no estimate. Report **state** instead — what phase the build is in, what it has written, what it is waiting on — which is verifiable and does not expire.
 - Never waits on the engineer for a push credential it has already been given. When a push fails with a permission error and the engineer has already named an approved credential, use it. Sitting blocked for hours on a 403 while the approved credential sits unused is a worker waiting for permission it already has. If no credential has been approved, **then** ask — and say the push is otherwise complete.
+
+**Three standing mechanisms, read as one system.** None of the bullets above is a matter of this worker being careful. Three independent checks make the run legible from outside it, and a tick that leaves any of the three out is the one a report should name first, because the other two are then unverified too:
+
+1. **Every job is executed by a delegated skill, never by the worker writing its own build.** The worker routes `@selcy-implement`, `@selcy-check`, `@selcy-test`; the exception above is the one small-infra carve out, audited in the open. A worker that builds directly is choosing both the work and the report of the work.
+2. **Every value the build produces has a named source in `context/`.** That is the input coverage gate — a value with no source is an owed decision, blocked, asked, never improvised. The bundle, not the worker's judgement, is what answers.
+3. **Every completion claim is verified against `Check When Done`, not against green output.** Green is a claim; the checklist is the contract. B3 exists because the builder's own reading of its own diff shares its own blind spots.
+
+None of the three is new here. They are named together because a failure in the run is almost always one of the three quietly going missing while the other two still report clean — a delegated build whose values had no source (check 2 absent), a sourced build the worker built itself (check 1 absent), a green build nobody checked item by item (check 3 absent). When this worker blocks, it says which of the three it stopped on. That is the whole report the engineer needs to decide what to do next.
 
 ## Session hygiene
 
@@ -628,12 +696,12 @@ This section applies to **both** execution modes:
   orchestrator lists the ready features, starts one `opencode run` per feature
   up to the concurrency limit (below), waits for the wave to drain (or a
   block), runs fan-in, then computes the next wave from the tracker. Hybrid is
-  not a lesser mode — it is the same contract without the dispatcher. BMKG was
-  run this way, which is why no kanban board was created even though the loop
-  itself ran.
+  not a lesser mode — it is the same contract without the dispatcher. One
+  project was run this way, which is why no kanban board was created even
+  though the loop itself ran.
 
 **The mode changes where the loop runs, never what the delegation says.** This is
-the rule BMKG broke. In hybrid mode it is tempting to write the build
+the rule that project broke. In hybrid mode it is tempting to write the build
 prompt yourself — a long paraphrase of the spec, a checklist, some advice —
 and hand that to `opencode run` instead of the skill command. That is
 forbidden in **both** modes. The delegation is always

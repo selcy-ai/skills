@@ -1,14 +1,18 @@
 ---
 name: selcy-orchestrator-ops
+allowed-tools: Bash, Read, Grep, Glob
 description: "Advance a stalled selcy-orchestrator kanban board."
-version: 1.0.0
-author: Hermes Agent
 license: MIT
-platforms: [linux, macos, windows]
 metadata:
   hermes:
-    tags: [Selcy, Kanban, Autonomous, Orchestrator]
-    related_skills: [selcy-orchestrator, opencode]
+    tags:
+      - Selcy
+      - Kanban
+      - Autonomous
+      - Orchestrator
+    related_skills:
+      - selcy-orchestrator
+      - opencode
 ---
 
 # Selcy orchestrator ops

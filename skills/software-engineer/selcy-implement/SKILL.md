@@ -171,7 +171,7 @@ shortcut: <ceiling>, <when to upgrade>
 
 One line, next to the code it describes: the **ceiling** is the limit where the shortcut stops being safe, the **trigger** is the event that says it is time to fix it. `// shortcut: cache in memory, fine to 50 active users — move to redis when we pass that` is a decision the next chat can read. A shortcut with no ceiling is not a shortcut, it is an unnoticed debt — and a shortcut that collapses under a load it never named is a production incident that the ledger predicted.
 
-Never cut what the spec or the standards name: validation at trust boundaries, error handling that prevents data loss, security, accessibility, anything `## Check When Done` claims. Trim the code; keep the contract.
+Never cut what the spec or the standards name: validation at trust boundaries, error handling that prevents data loss, security, accessibility, the rollback path (the down script, the retained previous tag, the kill switch), the SLO a service must meet, anything `## Check When Done` claims. Trim the code; keep the contract.
 
 ### Step 4: Self check
 

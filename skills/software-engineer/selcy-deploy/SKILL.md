@@ -8,7 +8,7 @@ description: "Run /selcy-deploy when deploying or handing off a project: Cloudfl
 
 The deploy half of the SELCy loop. It runs when a project is ready to ship, stage, or hand off — after the last feature's `Check When Done` is green and before (or alongside) any actual deployment.
 
-It exists because operational knowledge in this domain is expensive and transferable: each fact below cost hours of debugging on a real project (BMKG Smart Multi-Hazard Hub), and each one applies to any future project on the same stack. A deploy that reads this skill first does not rediscover them.
+It exists because operational knowledge in this domain is expensive and transferable: each fact below cost hours of debugging on a real project, and each one applies to any future project on the same stack. A deploy that reads this skill first does not rediscover them.
 
 Scope: **read the project's stack, run preflight checks, and report what will break in production before it breaks.** It does not replace the deploy command; it prepares the engineer (and the orchestrator) for the deploy and catches the common failure classes.
 
@@ -197,9 +197,9 @@ directly and **ignores** the hosts file, so `nslookup` shows healthy Cloudflare
 IPs while the browser connects somewhere else entirely — two tools, same
 machine, contradictory answers. Diagnose by reading the hosts file (`type
 C:\Windows\System32\drivers\etc\hosts`), fix by deleting the stale line
-(Notepad as admin) and `ipconfig /flushdns`. `192.168.1.30 crearoute.domainbot.my.id`
-survived a full origin migration this way and looked like a Coolify bug for
-hours. Same rule for any PaaS- or tunnel-migrated domain: the hosts file is a
+(Notepad as admin) and `ipconfig /flushdns`. One stale line like
+`192.168.1.30 app.example.test` survived a full origin migration this way and
+looked like a Coolify bug for hours. Same rule for any PaaS- or tunnel-migrated domain: the hosts file is a
 client-side DNS override, and a migration leaves it stale with no warning.
 
 **`403 Invalid origin` on correct credentials is an origin allowlist, not auth.**
@@ -213,6 +213,64 @@ registered `APP_URL` ( the domain — the intended path, keeps the allowlist
 tight ), or extend the allowlist with the LAN origin ( convenient, widens the
 CSRF surface ). Default to the domain; never widen the allowlist silently.
 
+## Rollback plan
+
+Every deploy ships with the way back. This skill prepares that path; it does
+not walk it — a deploy that rolls back is an incident the engineer drives,
+and the three conditions below are checked as part of preflight, **before**
+the button is pressed, because after a bad deploy is the worst possible
+moment to discover none of them hold.
+
+**Three conditions, checked as part of preflight (items 1–8 above; the
+rollback conditions are items 9–11):**
+
+9. **The previous deploy still exists.** The old artifact — tag, container
+   image, release — has not been deleted by a retention policy. A rollback
+   must be a real `git checkout <old-tag>` redeploy or a re-pull of the old
+   image, not a restore of code onto a machine whose image has already aged
+   out of the registry. A `prod-42` tag that CI shows green and the registry
+   404s on is a rollback that fails halfway, which is worse than no rollback.
+10. **The migration this deploy carries is reversible, or there is none.** A
+    deploy that ships a schema change must ship its down path with it: the
+    `down`/rollback script written **at the same time** as the `up` script,
+    not after the incident. An irreversible migration makes a code rollback
+    literally empty — the code goes back, the schema does not, and the old
+    code now reads a column the new schema dropped. `addColumn` reverses;
+    `dropTable` does not. If the deploy carries no migration, this item is
+    pass by absence.
+11. **One kill switch exists for the new feature.** A feature flag, a route
+    toggle, or an env switch that turns the new behavior off **without a
+    redeploy**. When the symptom is a broken login, a 20-minute redeploy is
+    20 minutes of downtime; a flag flip is seconds. The flag must have been
+    exercised **off** at least once in staging — a kill switch that has only
+    ever been tested on is a kill switch with an untested failure mode, and
+    the day you need it is the day it ships its own bug.
+
+**Three ways back, and when each applies** — chosen by the engineer at the
+time of the incident, never auto-executed by the worker (the same rule as a
+failed build: `A failed build is never auto-retried`; a failed deploy gets
+the same restraint, because an automated rollback can itself be the second
+outage):
+
+- **Redeploy the previous tag** — the slow, complete path. Use when the
+  failure is in the build itself. Requires a healthy pipeline and the old
+  artifact to still exist (item 9).
+- **Flip the feature flag off** — the seconds path. Use when the failure is
+  one new feature and that feature is flag-backed (item 11). Needs no
+  redeploy, so it is also the first thing to try while the diagnosis is
+  still running.
+- **Roll the database back and redeploy** — the most expensive path. Use
+  only when a migration broke the data (which is also why item 10 is a
+  preflight condition rather than an incident-time thought). If the
+  migration is irreversible, this path does not exist — which is exactly
+  why the down script was required before the deploy, not after.
+
+**Already paid for, in this order:** a retention policy that deleted
+`prod-<NN>` made a rollback look green in CI and fail in the registry; a
+`dropTable` shipped without an `down` script turned a code rollback into a
+read of a dropped column; a flag installed and never tested off became the
+single point of failure it was meant to prevent.
+
 ## Preflight checks
 
 Follow this sequence. Report each check as pass/fail with what was actually observed.
@@ -224,7 +282,7 @@ Follow this sequence. Report each check as pass/fail with what was actually obse
 5. **Domain registration.** If a custom domain is in play, confirm it was registered through the platform's own path (Workers `workers/domains`, Pages custom domains, **the Dokploy dashboard or its `domain.create` MCP call**), not a manual CNAME to a workers.dev hostname. On Dokploy, run `validateDomain` first: its error names the IPs Traefik accepts, which is the checklist for both the DNS record and the router port-forward. If a domain is already attached, also confirm its port field equals the container's runtime `PORT` — Dokploy overrides the Dockerfile's, so the domain port is the one that must match (see the Dokploy section) — and that HTTPS is enabled on it, since a web-only router answers 404 on 443. When the origin has no public port forward and a Cloudflare Tunnel is the access path, confirm who wires the hostname: the tunnel's ingress can be written over the API, but the public hostname's DNS record is dashboard-only (see the Tunnel section) — name that step to the engineer instead of reporting the tunnel as done.
 6. **Secure-context features.** List any feature the app uses that requires a secure context (geolocation, clipboard, service workers on some paths, Web Crypto in some browsers). Each must either be on HTTPS in production, or have a user-facing fallback message. Silent absence → fail.
 7. **Secret inventory.** For Supabase: `ALLOWED_ORIGINS` and any function secrets. For Cloudflare: Pages vars, Worker bindings. For Dokploy: the application's env vars (read MCP-side as `[REDACTED]` — confirm their names, and confirm in the deployment log that the container received them). List them; a missing secret is the most common post-deploy breakage.
-8. **Path env vars must resolve inside the container.** Any env var the app uses as a filesystem path (database file, upload dir, cache dir) must be an **absolute path that exists and is writable by the container user**, and must land inside a mounted volume if the data must survive a redeploy. A relative path like `./data/crearoute.sqlite` resolves against the container's working directory, which for a non-root image (`USER node`, `/app`) is typically not writable and not the volume — the app fails to open its database on every start and the container **restart-loops** (`status: restarting` / `unhealthy`) with no useful log line. Check each path env var against the volume mounts and the image's `USER`/`WORKDIR` before declaring the deploy healthy; a container that restart-loops right after a successful build is almost always this, not a build problem.
+8. **Path env vars must resolve inside the container.** Any env var the app uses as a filesystem path (database file, upload dir, cache dir) must be an **absolute path that exists and is writable by the container user**, and must land inside a mounted volume if the data must survive a redeploy. A relative path like `./data/app.sqlite` resolves against the container's working directory, which for a non-root image (`USER node`, `/app`) is typically not writable and not the volume — the app fails to open its database on every start and the container **restart-loops** (`status: restarting` / `unhealthy`) with no useful log line. Check each path env var against the volume mounts and the image's `USER`/`WORKDIR` before declaring the deploy healthy; a container that restart-loops right after a successful build is almost always this, not a build problem.
 
 Any fail → stop. Report the failure and the fix from the knowledge base above. Do not deploy around a failed preflight; the preflight exists because each check maps to a real, expensive failure.
 
@@ -233,7 +291,10 @@ Any fail → stop. Report the failure and the fix from the knowledge base above.
 Every failure class above has a cheap live probe that settles it, and the
 user reads an unverified explanation as guesswork — especially when the
 explanation implies they missed a setup step they in fact completed. The
-discipline is part of the workflow, not a style choice:
+discipline is part of the workflow, not a style choice. It is also what
+makes the rollback plan usable: a rollback executed on an unverified cause
+is a rollback of a deploy that may not have been the problem, and a second
+outage with no new information.
 
 1. **Enumerate the candidate causes as a list, then probe each one before
    naming it.** When the next explanation you are about to send would have
@@ -270,6 +331,7 @@ Cross-reference `context/architecture-context.md` when its env var table changes
 - Never edits `context/` contracts directly; it reports gaps and lets `/selcy-sync` propagate.
 - Never guesses a deploy target. If the bundle does not name one, that is an owed decision.
 - Never treats a failed preflight as a warning. A fail is a stop.
+- Never rolls back automatically. It prepares the rollback plan — the previous tag retained, the migration's down script, the feature kill switch — and the engineer runs it. An automated rollback is a second outage waiting for its own bug, and the same rule that forbids retrying a failed build forbids reversing a failed deploy on the worker's own judgment.
 
 ## Portability
 

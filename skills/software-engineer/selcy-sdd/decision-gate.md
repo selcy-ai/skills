@@ -19,7 +19,7 @@ For each feature, list what it requires across these nine categories. Not every 
 - **UI composition.** Pages, sections, component inventory, layout, states (loading, empty, error, success), asset strategy. Settled only if `ui-context.md` pins the design system and the spec pins the page.
 - **Behavior.** What the feature does, precisely. Search, filtering, wizards, generation, flows. The classic owed decision: "what exactly should it do?" is open.
 - **Edge and error handling.** Failure modes, retries, idempotency, partial failure, permission denial, empty and error states. Which follow `error-handling.md` without a new decision?
-- **Security.** Auth, authorization, input validation, secrets, compliance. Which follow `security-standards.md` without a new decision?
+- **Security.** Auth, authorization, input validation, secrets, compliance, and attack surfaces. Which follow `security-standards.md` without a new decision? **Attack-surface review.** Which services or surfaces accept input from outside (HTTP endpoint, file upload, message queue, scheduled job)? For one main service, name one plausible abuse path — not a full OWASP list, one, the cheapest to describe — and whether the guard from `security-standards.md` already stands there. Naming surfaces before code is written gives `/selcy-check` review something concrete to check; a surface no one named is a surface no one guarded.
 - **Architecture placement.** Which module the feature lives in, and whether it crosses a module boundary (a scope split, not a design choice).
 - **Testing.** What this feature must ship tests for, per `testing-standards.md`.
 - **Scope limits.** What this feature deliberately does not do, so the builder does not build it.

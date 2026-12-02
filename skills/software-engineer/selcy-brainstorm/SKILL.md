@@ -1,14 +1,20 @@
 ---
 name: selcy-brainstorm
 allowed-tools: Bash, Read, Grep, Glob, Write, AskUserQuestion
-version: 1.0.0
-author: selcy
+description: "Run when the idea is still a feeling — you cannot yet state problem, user, scope in one sentence each. Interviews you until it is a clear PRD, then hands off to /selcy-sdd."
 license: MIT
 metadata:
   hermes:
-    tags: [planning, product, prd, sdd, greenfield]
-    related_skills: [selcy-sdd, selcy-grill, selcy-audit]
-description: "Vague idea to clear PRD, then /selcy-sdd. Use before sdd."
+    tags:
+      - planning
+      - product
+      - prd
+      - sdd
+      - greenfield
+    related_skills:
+      - selcy-sdd
+      - selcy-grill
+      - selcy-audit
 ---
 
 ## When to Use
@@ -29,17 +35,6 @@ The door before all doors. `/selcy-sdd` assumes the idea is already mature — i
 It is a **conversation, not an interview**. `/selcy-grill` and `/selcy-sdd` run decision panels: 2–4 already-formed options with a recommendation, the engineer picking. Brainstorm is the mode *before* options exist. You have half a picture; the agent restates it back in words a layperson would follow, names what is missing, and converges on a Product Requirements Document it writes to `docs/prd.md`.
 
 **Output: one file, `docs/prd.md`.** It never writes anything under `context/` — the bundle is `/selcy-sdd`'s to author. The PRD is the input sdd reads; the contract is still sdd's to make.
-
-## When to run
-
-- The idea is abstract — "something like X for Y" — and you cannot yet state the **problem**, the **user**, and the **scope** in one sentence each.
-- Before `/selcy-sdd` on anything you have not yet said out loud as a product.
-- When you want to know whether an idea is worth building at all, or whether it is a serious product or a trial MVP.
-
-Do not run it when:
-- A `context/` bundle already exists — you are past this door. Use `/selcy-sdd change` for a deliberate change, `/selcy-grill` for one open decision.
-- The idea is already mature (problem, users, scope each in one sentence) — go straight to `/selcy-sdd`.
-- Only one decision is open and the rest is settled — `/selcy-grill` settles it in one line, not a document.
 
 ## The explaining rule — this skill's core
 

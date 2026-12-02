@@ -13,7 +13,7 @@ you  ──@selcy-sdd──▶  context/ bundle  ──you approve──▶  @se
                                               ┌─────────────┴──────────────┐
                                               │  gateway dispatcher         │  ← ticks every 60s,
                                               │  claims the next ready card  │     already running
-                                              │  spawns selcy-orchestrator   │
+                                              │  spawns the worker profile   │
                                               └─────────────┬──────────────┘
                                                             │
                                        ┌────────────────────┴───────────────┐
@@ -27,21 +27,22 @@ you  ──@selcy-sdd──▶  context/ bundle  ──you approve──▶  @se
                                               stop: owed decision / failed / gate mismatch
 ```
 
-Five pieces, each with one job:
+Four pieces, each with one job:
 
 | Piece | Job | Where it lives |
 | --- | --- | --- |
-| `selcy-orchestrator` profile | Read the card, delegate one feature, verify, close the card | `~/.hermes/profiles/selcy-orchestrator/` |
-| `SOUL.md` | The worker's rules: never build, never edit specs, never answer owed decisions | Same folder |
+| The profile running this skill | Read the card, delegate one feature, verify, close the card. There is no separate `selcy-orchestrator` profile to create — whichever profile runs `@selcy-orchestrator` is the worker | Your existing Hermes profile |
 | `selcy-orchestrator` skill | The two phases: bootstrap the board, then the worker loop | This repo, `skills/orchestrator/selcy-orchestrator/SKILL.md` |
 | Kanban board | The trigger and the state. One card per feature, chained in order | `~/.hermes/kanban.db` |
 | Gateway dispatcher | The event loop. Claims a ready card every 60s and spawns the worker | Runs as a background service |
 
 The trigger is not a cron job and not a human. It is the dispatcher: a loop inside the gateway that claims any card in `ready` status and spawns the assigned profile. You create the cards once; the board does the rest.
 
-This repo also holds the spec-driven skills (`@selcy-sdd`, `@selcy-audit`, `@selcy-implement`, `@selcy-check`, `@selcy-test`, `@selcy-debug`, `@selcy-grill`, `@selcy-debt`, `@selcy-sync`) under `skills/software-engineer/`, plus `@selcy-sdd change` as the modification door. The orchestrator lives at `skills/orchestrator/selcy-orchestrator`.
+This repo also holds the spec-driven skills (`@selcy-brainstorm`, `@selcy-sdd`, `@selcy-audit`, `@selcy-design`, `@selcy-implement`, `@selcy-check`, `@selcy-test`, `@selcy-deploy`, `@selcy-debug`, `@selcy-grill`, `@selcy-debt`, `@selcy-sync`) under `skills/software-engineer/`, plus `@selcy-sdd change` as the modification door. The two orchestrator skills live at `skills/orchestrator/selcy-orchestrator` and `skills/orchestrator/selcy-orchestrator-ops` — the latter is the on-call layer around the board.
 
 ## The three doors, and which one you came through
+
+Before the doors: `@selcy-brainstorm`, when the idea is still a feeling. It turns a vague idea into `docs/prd.md` — the door before all doors, and the only one that runs when there is not even a project directory yet. If you cannot yet state the problem, the user, and the scope in one sentence each, start there.
 
 The bundle can arrive three ways, and the orchestrator does not care which — it reads `progress-tracker.md`, not the bundle's origin:
 
@@ -67,8 +68,8 @@ cd <new-project-dir>
 # so these must land where opencode reads them.
 npx skills@latest add maulanaadib/skills -a opencode
 
-# This orchestrator → the ORCHESTRATOR. The dispatcher spawns the selcy-orchestrator
-# Hermes profile to work each card, so this must land where Hermes reads it.
+# This orchestrator → the ORCHESTRATOR. The dispatcher spawns the Hermes profile
+# that runs this skill to work each card, so this must land where Hermes reads it.
 npx skills@latest add maulanaadib/skills -a hermes-agent
 ```
 
@@ -79,33 +80,21 @@ Where each one lands:
 | `maulanaadib/skills` | `-a opencode` | `.agents/skills/` |
 | `maulanaadib/skills` | `-a hermes-agent` | `.hermes/skills/` |
 
-Note: `npx skills add` copies every skill in the repo, so each agent receives all seven. Only the ones that agent invokes will ever load; the rest sit idle. Getting the `-a` flags backwards is still the most common install failure, and it fails silently: the file is on disk, the agent that needs it never loads it. If `opencode run` later says it does not know `@selcy-sdd`, or the Hermes worker says it has no `selcy-orchestrator` skill, check this table.
+Note: `npx skills add` copies every skill in the repo, so each agent receives all fourteen. Only the ones that agent invokes will ever load; the rest sit idle. Getting the `-a` flags backwards is still the most common install failure, and it fails silently: the file is on disk, the agent that needs it never loads it. If `opencode run` later says it does not know `@selcy-sdd`, or the Hermes worker says it has no `selcy-orchestrator` skill, check this table.
 
-### 2. Install the orchestrator skill into the Hermes profile
+### 2. Enable the kanban toolset on your profile
 
-The worker needs the skill on the profile, not just in the project:
-
-```bash
-hermes -p selcy-orchestrator skills install https://raw.githubusercontent.com/maulanaadib/skills/main/skills/orchestrator/selcy-orchestrator/SKILL.md --yes
-```
-
-### 3. Enable the kanban toolset on the profile
+There is no separate `selcy-orchestrator` profile to create — the profile that runs this skill is the worker. If you run `@selcy-orchestrator` in your usual profile, that profile *is* the worker the dispatcher spawns. One step: enable the kanban toolset on it.
 
 The worker closes its own card with `kanban_complete` / `kanban_block`. Without this toolset those tools are not in its schema and it cannot finish a card:
 
 ```bash
-hermes -p selcy-orchestrator tools enable kanban
+hermes tools enable kanban
 ```
 
-### 4. Confirm the profile can run
+A profile with the kanban tools enabled is autopilot-ready; one without runs hybrid mode (same delegations, you trigger the ticks). The skill checks this in its Prerequisites and tells you which mode you are in.
 
-```bash
-hermes -p selcy-orchestrator profile show
-```
-
-Check it has a model and API keys. If not, run `selcy-orchestrator setup` (the wrapper the profile create step made) or set the keys in the profile's `.env`.
-
-### 5. Confirm the dispatcher is running
+### 3. Confirm the dispatcher is running
 
 It should already be up — on Windows it installs as a startup item, on Linux `hermes gateway start` installs a systemd user unit. Verify:
 
@@ -146,7 +135,7 @@ You answer the panels. You approve the plan at the confirmation panel. The bundl
 ### Phase 2: bootstrap the board (you do this once)
 
 ```bash
-hermes -p selcy-orchestrator chat
+hermes chat
 ```
 
 Then in the chat:
@@ -159,7 +148,7 @@ The skill reads `context/progress-tracker.md`, creates one kanban card per remai
 
 ### Phase 3: the build (you are not)
 
-Within 60 seconds the dispatcher claims the first card and spawns the orchestrator profile as a worker. The worker delegates that one feature to `opencode run` as `@selcy-implement <NN>`, verifies the result against the spec's `Check When Done`, and closes the card. Completing a card promotes the next one in the chain, and the next tick spawns the worker again.
+Within 60 seconds the dispatcher claims the first card and spawns the profile running this skill as a worker. The worker delegates that one feature to `opencode run` as `@selcy-implement <NN>`, verifies the result against the spec's `Check When Done`, and closes the card. Completing a card promotes the next one in the chain, and the next tick spawns the worker again.
 
 You can watch it without touching it:
 
@@ -218,13 +207,13 @@ The worker reads `progress-tracker.md` first, so it picks up wherever the loop s
 
 **The review stage runs the real `@selcy-check review`.** Not a review prompt the worker invented. That matters because `@selcy-check review` ranks findings by severity, **drops findings that contradict a standards file the code correctly follows** — the standards file is the contract, not the reviewer's taste — and writes the ranked findings to `context/.reviews/<feature>.md`. A hand-rolled review carries none of that, and silently promotes the reviewer's taste over the project's contract.
 
-**The test stage is deliberately not `@selcy-test`.** This is a real conflict, not an oversight. `@selcy-test` scopes from uncommitted changes, and by the time the test stage runs the builder has already committed — the spec's `## Commit and Push` made it, and green tests were its gate. So the working tree is clean and `@selcy-test` would correctly report nothing to test and stop. The test stage wants something different anyway: a suite written from the spec alone, by a session that never saw the builder's reasoning. The builder already wrote its own tests; a suite written from the builder's thinking covers the cases the builder already considered.
+**The test stage runs the real `@selcy-test`.** Not a test prompt the worker invented. It runs in its own session, on a different model than the one that built, and it scopes from the feature's committed range — the `feat-<NN>` tag first, then the range since it went In Progress — because the builder already committed by then. That scoping is inside the skill itself, so the worker delegates and the skill resolves the window from git. A suite written by a session that never saw the builder's reasoning is the point: the builder already wrote its own tests, and a suite written from the builder's thinking covers the cases the builder already considered.
 
-**The worker names the skill that resolves a block.** When it blocks, it does not just say "owed decision" — it says `@selcy-grill` then `@selcy-sync`, because the engineer reading the block at 2am is not holding the whole suite in their head. The full routing table is in the skill: the orchestrator delegates the two skills that do work inside a build (`@selcy-implement`, `@selcy-check`) and only names the seven that decide, record, or maintain contracts. `@selcy-test` is the one exception — see the conflict note below.
+**The worker names the skill that resolves a block.** When it blocks, it does not just say "owed decision" — it says `@selcy-grill` then `@selcy-sync`, because the engineer reading the block at 2am is not holding the whole suite in their head. The full routing table is in the skill: the orchestrator delegates the skills that execute work — design when the spec carries a `## Design Reference`, implement, check, test, debug when the failure is a bug, debt's record pass, sync's drift pass — and names the ones that decide or rewrite contracts: sdd, audit, sdd change, grill, and deploy.
 
 ## The rules that keep this safe
 
-These are in `SOUL.md` and in the skill. They are the reason unattended is safe here:
+These are in the skill itself. They are the reason unattended is safe here:
 
 - **One feature per card, one card per feature.** A failure stays contained to one feature.
 - **Cards are chained in order.** A card only promotes when its parent is done, so a blocked card stops the whole rest of the chain automatically.
@@ -252,8 +241,8 @@ These are in `SOUL.md` and in the skill. They are the reason unattended is safe 
 # Stop the dispatcher
 hermes gateway stop
 
-# Remove the profile
-hermes profile delete selcy-orchestrator
+# Disable the kanban toolset on the profile that ran the worker
+hermes tools disable kanban
 
 # Remove the skill from a project
 npx skills@latest remove selcy-orchestrator

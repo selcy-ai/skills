@@ -133,6 +133,7 @@ Non negotiable rules, written once so every feature inherits them instead of der
 - **Secrets.** How secrets are stored and read, and what must never be logged.
 - **Compliance scope.** GDPR, CCPA, UU PDP, PCI, HIPAA, or none. Named explicitly, because it changes what a feature must do.
 - **Data protection.** What is PII in this product, how it is handled, and what must not be stored.
+- **Attack surfaces.** Which services or surfaces take input from outside (HTTP endpoint, file upload, message queue, scheduled job), and for one main service, one plausible abuse path — one, not a full list — with the guard that stands against it. Naming them once here means every feature spec and `/selcy-check` review checks the same list instead of each inventing its own. Source the names from `architecture-context.md`'s `## System Boundaries`, so the surface list and the boundary list stay one list.
 
 If the engineer has no opinion, recommend the strictest default that does not slow the first build, and say it is a default.
 
@@ -144,6 +145,7 @@ The contract for failure. Decided once, so a builder never invents an error shap
 - **Error categories.** Validation, not found, unauthorized, conflict, rate limited, internal. Which are retryable.
 - **Logging.** What is logged, at what level, and what must never appear in a log line (secrets, tokens, PII).
 - **Observability.** Error tracking, metrics, tracing. Which from day one, which deferred.
+- **SLO targets.** One number per main service, not "fast": availability or latency, one figure each ("99% of requests succeed within 500 ms"). If the engineer has no opinion, recommend by tier: **no SLO for a prototype** — do not manufacture a figure, an SLO worn as decoration is debt; a simple 99% availability for Alpha; 99% availability plus a latency target, and the error budget computed from it, from Beta onwards. Written to `architecture-context.md`'s `## Service level targets` so every later feature and every postmortem quotes the same numbers.
 - **User facing errors.** What the user sees. Plain language, no stack traces, no internal names.
 
 ## Stage 3e: Testing (1 round)
@@ -214,12 +216,13 @@ How the project ships, and the one infra decision that cannot be deferred past f
 
 **The local only exception.** If Stage 5b recorded no repository URL, the project is local only. Say so plainly, then ask only the env var convention question below. Mark first deploy, trigger, and CI checks not applicable with the reason "no remote repository". Never push anything, and never ask about a deploy target for a project with no repo to deploy from.
 
-If there is a repository URL, ask all four:
+If there is a repository URL, ask all five:
 
 - **First deploy.** Does `00-project-setup` also perform the first deploy (link the project on the host, set every env var, trigger the build, verify the URL responds)? Or is deploy handled later, when there is something to show? (Recommended: do it in `00-project-setup`. At that point the app is a placeholder, the env var list is three or four entries, and a failed deploy breaks no business logic. The cost of deferring rises every feature: by feature 05 the app has a data model, auth, and a dozen env vars the engineer must recall from memory, and the deploy gets debugged inside a feature that never planned for it.)
 - **Deploy trigger.** Auto deploy on push to `main`, manual deploy from the host only, or a preview deployment per pull request with `main` deploying on merge. (Recommended: auto on `main` for a solo trunk based build, which is the branch strategy Stage 5b already recommended; preview per PR only when the engineer works on branches and wants a review step before merge. The trigger must agree with the Stage 5b branch strategy, it never overrides it.)
 - **CI checks.** What must pass before a change lands: lint and typecheck only, or lint and typecheck plus the test suite. (Recommended: match the Stage 6 workflow tier. Prototype and Alpha, lint and typecheck, because the loop is still fast and wrong is cheap. Beta and GA, add the test suite, because at that tier a regression reaching `main` costs more than the CI minutes. Note the interaction with the trigger: only the preview per PR trigger actually gates a merge. Auto deploy on `main` runs the checks after the code is already live, so at Beta and GA the two choices pull toward each other, and the real gate lives in each feature spec's `## Commit and Push` section instead.)
 - **Env var convention.** The dev env file name (`.env.local` for Next.js, `.env` for most others), the full list of env vars the Stage 3 stack requires, and where production values live. (Recommended: `.env.local` for dev, gitignored, production values set on the hosting dashboard and never in the repo.) This list is written to `architecture-context.md` as the env var table, so every later feature inherits the same variable names instead of inventing its own and shipping an `undefined` to production.
+- **Rollback strategy.** Every deploy brings its way back: the previous tag is retained, the migration has a down script, or the new feature has a kill switch — which of the three holds for this project? (Recommended: match the Stage 6 tier. Prototype and Alpha may ship tag-only, since the data is seed data and a bad deploy costs a re-seed. Beta and GA must have the migration down script, because at that tier there is real data and a rollback that restores code but not schema is not a rollback. Note the interaction with the deploy trigger: auto deploy on `main` makes the previous tag the only thing standing between a bad push and a manual recovery — so tag retention is not optional under that trigger, whatever the tier.) Answer feeds `00-project-setup.md` at the first deploy and `selcy-deploy`'s `## Rollback plan` at every feature deploy after it.
 
 Recorded in state. Echoed into `architecture-context.md` as the env var table, and into `00-project-setup.md` as the first deploy steps.
 

@@ -38,3 +38,6 @@ Every feature spec must be able to answer these. Any "no" is either a scope limi
 - [ ] Are secrets read from env, never hardcoded or logged?
 - [ ] Does it log without leaking secrets or PII?
 - [ ] Are errors handled without leaking internals?
+- [ ] Is every surface that takes outside input named in the spec, with a guard here?
+- [ ] Is one main abuse path stated, not zero?
+- [ ] Does input validation stand at the named boundary, not at whatever handler happened to run?

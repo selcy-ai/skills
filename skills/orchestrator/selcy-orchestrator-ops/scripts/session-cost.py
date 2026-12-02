@@ -38,7 +38,7 @@ def classify(title):
     if t.endswith("-test") or re.search(r"(^|\s|-)test(\s|-|$)", t):
         return "test"
     if (
-        t.startswith(("feat-", "bmkg-cp", "ui-change", "cp"))
+        t.startswith(("feat-", "ui-change", "cp", "cp-"))
         or "implement" in t
         or "build" in t
     ):

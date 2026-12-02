@@ -108,6 +108,75 @@ Rules that apply to every row:
 - **One finding per row.** Two bugs found in the same investigation are two rows. A row with two owners is a row nobody owns.
 - **Never write a fix into the row.** The row records the finding. The fix is `/selcy-implement` or `/selcy-debug` in a separate chat, scoped to the owning feature.
 
+## Postmortem (setelah insiden produksi)
+
+Run this section when an incident is over: an SLO was breached, or a new
+feature caused production downtime. **Not** for a local build that fails —
+that is `/selcy-debug`, in this chat, now. Postmortems are for failures that
+reached users, and the file they produce is read at the next planning
+conversation, so it must survive this chat.
+
+**Blameless by construction.** Every sentence is about the system, not about
+who pressed the button. A button one person can press without a second check
+is a problem with the button, not the person. If a draft sentence names a
+person, rewrite it on the mechanism they used: the permission, the tool, the
+review step that was not there. This is not kindness — a postmortem that
+names a person teaches the next person to hide the failure, and the failure
+repeats.
+
+```markdown
+## POSTMORTEM-<n> — <two sentence summary>
+
+- **date**: <YYYY-MM-DD>
+- **impact in SLO terms**: <service>: <SLO> / <error budget spent>, <duration>
+- **triggering change**: <the deploy, commit, or feature that began it>
+- **timeline**:
+  - <HH:MM> — <one event per line, only what was observed, not what was assumed>
+- **root cause**: <the system condition that made this failure possible —
+  "the migration had no down script", never "human error">
+- **action items**:
+  - <action> — owner: <feature or person>, due: <date>
+  - <action> — owner: ..., due: ...
+- **ledger link**: <one `shortcut:` row or debt row this postmortem produced>
+```
+
+Five parts, five rules:
+
+1. **The summary is two sentences, placed first.** The rest of the document
+   exists so a reader can trust those two sentences.
+2. **The timeline is dated, event per line, observation only.** What was
+   seen, in the order it was seen. Interpretation lives in root cause, not
+   in the timeline — a timeline that mixes the two is unusable during the
+   next incident, which is the only time it is read under pressure.
+3. **Impact is stated in SLO units.** Not "users were affected" but which
+   service, which SLO from `architecture-context.md`'s `## Service level
+   targets`, and how much of the window's error budget the incident spent.
+   A postmortem with no unit of impact cannot be compared to the next one,
+   and cannot answer whether the system is getting better or worse.
+4. **Root cause is actionable, never "human error".** If the cause is a
+   person, the action is training, which no system can run; if the cause is
+   a missing check, the action is a check, which the next deploy runs. Only
+   the second kind of answer ever stops the third incident.
+5. **Action items carry an owner and a due date**, because a postmortem
+   without owners is a eulogy. The owner is a feature, a person, or
+   `foundation` for cross-cutting work — the same three options as a debt
+   row, so an action item and a debt row can refer to each other.
+
+**Landing place.** The postmortem file goes to `docs/postmortems/
+YYYY-MM-DD-<slug>.md`, and **one row** goes to this file — a `shortcut:`
+row, a `GOTCHA-<n>`, or a `BUG-<n>` that points back at the postmortem file.
+Every postmortem produces at least one lesson that outlives the incident;
+the row is how the next chat meets it. Counting postmortems is not the
+point — a postmortem with no row is a document nothing ever re-reads.
+
+**Rule of three.** If a third postmortem names the same root cause, the
+lesson is not "be careful next time" — it is a **missing guard**, and the
+response is a conversation about the guard itself: an added preflight item,
+a CI check, or a feature flag that must exist before the next deploy. State
+it as a finding, and record it the same way this skill records every other
+finding. Three same-cause postmortems with no system change between them
+means the system has decided to keep this failure.
+
 ## Step 4: Say what the current chat should do
 
 After recording, answer one question out loud: **does the current feature still ship?**

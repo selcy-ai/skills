@@ -100,16 +100,16 @@ read.
 with per-key UUIDs; `manage_env` (`action: "update"`, `resource:
 "application"`, `data: {key, value, is_runtime: true, …}`) writes a value by
 that UUID. Use it for the path-env fix: a database path env must be an
-absolute path inside a mounted volume (`/data/crearoute.sqlite`, not
+absolute path inside a mounted volume (`/data/app.sqlite`, not
 `./data/…`) or the container restart-loops forever with no useful log line.
 
-## Crearoute verified shape
+## Verified shape
 
 For reference, the deployment that reached `running:healthy` end-to-end:
 
 - `build_pack: dockercompose`, `docker_compose_location: /docker-compose.yml`
 - compose file with `build: .` (not `image: ghcr.io/…`)
-- `DATABASE_PATH=/data/crearoute.sqlite` (absolute, inside the volume mount)
+- `DATABASE_PATH=/data/app.sqlite` (absolute, inside the volume mount)
 - source: GitHub App dropdown (never a typed URL)
 
 Deployment sequence from the MCP: `deploy` (uuid, resource_type

@@ -173,7 +173,7 @@ produced:
    conflict the engineer has to unravel by hand.
 
 Report the graph in the confirmation panel: the waves (see
-`/selcy-orchestrate` for the wave model), the longest chain (critical path),
+`/selcy-orchestrator` for the wave model), the longest chain (critical path),
 and which features are parallel-safe. The engineer may rewrite any edge — the
 edges are their scheduling decisions, the skill only enforces that they are
 explicit and consistent.

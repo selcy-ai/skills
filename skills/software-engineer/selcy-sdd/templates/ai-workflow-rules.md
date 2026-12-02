@@ -63,6 +63,6 @@ The order is fixed:
 5. Commit with a message that names the feature.
 6. Push. Never force push.
 
-A red test or a failed check is a stop condition, not a thing to commit around. Fix it first.
+A red test or a failed check is a stop condition, not a thing to commit around. Fix it first — locally, and again when CI on the pull or merge request disagrees with the local run. CI is the third party here: it runs on a machine the builder cannot negotiate with, so when the two disagree, CI wins and the local run is what gets fixed.
 
 <COMMIT_BRANCH_DEFAULT_NOTE>

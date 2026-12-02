@@ -110,7 +110,7 @@ yang sama, ditulis sekali di sini:
 **One product = one `.pen` file.** All screens of all features live as
 frames in that one file. Never create `dashboard.pen`, `report-form.pen`,
 `settings.pen` — that fragments the design system and the engineer loses
-the overview. The example to follow is `cek.pen`: 32 desktop frames
+the overview. The example to follow is `dash-pen`: 32 desktop frames
 (1360px), 32 mobile frames (390px), 3 tablet frames (820px), one file.
 
 Frame naming, in story order:
@@ -328,7 +328,7 @@ utuh" — jangan pernah membuat project OD per screen.
 
 ```text
 create_project(name: "<project-slug>" [, skill: "<skillId>"])
-  → projectId  (contoh: "bmkg-dashboard-a1b2c3")
+  → projectId  (contoh: "my-dashboard-a1b2c3")
 ```
 
 - `name` = slug proyek, stabil, dari `project-overview.md`.
@@ -540,7 +540,7 @@ di atas.
 ### Tiap screen = satu artifact, semuanya dalam satu collection
 
 Aturan "satu produk = satu file" di backend B berarti: **satu
-`collectionId` per proyek** (slug, misalnya `bmkg-screens`), dipakai
+`collectionId` per proyek** (slug, misalnya `my-screens`), dipakai
 verbatim di setiap `prepare_open_design_brief` dan
 `register_open_design_artifact`. Artifact lepas tanpa collection = `.pen`
 per halaman, dilarang.
@@ -667,7 +667,7 @@ Satu perintah, mode diambil dari argumen:
   obrolan, lalu `/selcy-implement NN` di obrolan baru.
 - **`full`** → mode batch. Desain setiap fitur UI dalam satu obrolan,
   berurutan, lalu satu tinjauan gabungan dari seluruh surface. Mode ini
-  menggantikan `/selcy-design-allin` (lihat **Mode full** di bawah).
+  menggantikan `/selcy-design full` (lihat **Mode full** di bawah).
 
 ## Mode full
 

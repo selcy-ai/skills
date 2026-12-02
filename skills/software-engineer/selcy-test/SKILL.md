@@ -1,14 +1,14 @@
 ---
 name: selcy-test
 allowed-tools: Bash, Read, Grep, Glob, Write, Edit, Agent, AskUserQuestion
-description: "Run /selcy-test after /selcy-implement builds a feature, to write the test suite the feature deserves. Scopes from git uncommitted changes, reads the context/ testing standards to know what must be covered first, and picks the right strategy per file: happy path, edge cases, error states, accessibility. Saves the framework choice so it never asks twice."
+description: "Run /selcy-test after /selcy-implement builds a feature, to write the test suite the feature deserves. Scopes from the feature's committed range (tag first, then the range since it went In Progress) so it still works after the builder has committed, reads the context/ testing standards to know what must be covered first, and picks the right strategy per file: happy path, edge cases, error states, accessibility. Saves the framework choice so it never asks twice."
 ---
 
 ## What this skill does
 
 A senior test engineer writing the suite the code deserves. Test what a caller relies on and what would actually break someone, not lines for a coverage number.
 
-Target: the code changed in this feature but not yet committed. Each changed file is classified (pure logic, component, API route, page or flow) and tested with the right strategy. The main thread writes the tests itself; a read only scout may do the heavy file reading for a large set.
+Target: the code this feature changed. In the selcy loop the builder has usually committed by the time the test stage runs, so the scope is the feature's committed range — its `feat-<NN>` tag, falling back to the range since it went In Progress (Step 2). Each changed file is classified (pure logic, component, API route, page or flow) and tested with the right strategy. The main thread writes the tests itself; a read only scout may do the heavy file reading for a large set.
 
 It reads `context/testing-standards.md` first, because that file already decided what this project must test first (anything doing money, auth, or permissions), which runners to use, and what done means. It does not rederive those choices per feature.
 
@@ -18,8 +18,8 @@ Does not write application code. Does not update the context files (`/selcy-sync
 
 - Acts without asking when `test-preferences.json` exists, the tool is installed, and uncommitted source files exist: straight to writing.
 - Always asks one thing every run, even with prefs: run the suite after writing, or hand back manual instructions. Per run choice, never saved.
-- Otherwise asks only when: no `test-preferences.json` (framework, and E2E addon only if pages or flows changed); a chosen tool is not installed (confirm first); no uncommitted changes; more than 15 files.
-- No scope question. The git working tree defines the scope.
+- Otherwise asks only when: no `test-preferences.json` (framework, and E2E addon only if pages or flows changed); a chosen tool is not installed (confirm first); no scope window at all — neither uncommitted changes nor a committed range (Step 2); more than 15 files.
+- No scope question. Git defines the scope: uncommitted changes when there are any, else the feature's committed range.
 
 ## Artifact ownership
 
@@ -36,22 +36,22 @@ No `context/` bundle → skip this step and ask the framework, same as any proje
 
 ### Step 2: Determine scope from git
 
-Changed but uncommitted files. Cross platform:
+Two windows, in order. Uncommitted first, because that is the honest scope when the build is still open; the committed range when it is not.
+
+**Window 1 — uncommitted.** Changed but uncommitted files. Cross platform:
 
 ```
 git diff --name-only --diff-filter=ACMR HEAD
 git ls-files --others --exclude-standard
 ```
 
-Empty → nothing to test. Say so and stop; do not ask a scope question when the working tree already answered it.
+Non-empty → that is the scope. Empty → **not** "nothing to test"; go to Window 2. Do not ask a scope question when git can answer it.
 
-**Working tree clean?** Then the feature's work has already been committed —
-and in the selcy loop that is the *normal* case, not an edge case.
+**Window 2 — the feature's committed range.** The tree is clean because
 `/selcy-implement` commits when it finishes (its `## Commit and Push` step),
-so by the time a test stage runs there is nothing uncommitted, and the
-commands above correctly report nothing. **That is not "nothing to test"; it
-is the wrong scope window.** Fall back to the feature's committed range, in
-this order:
+so by the time a test stage runs there is nothing uncommitted — in the selcy
+loop that is the *normal* case, not an edge case. The work is real, it is
+just already committed. Take it, in this order:
 
 1. The feature's tag: `git diff --name-only --diff-filter=ACMR
    feat-<NN>^..feat-<NN>` (or `cp<NN>` / whatever tag scheme the project
@@ -115,7 +115,7 @@ A PWA service worker intercepts fetches issued by the page, and **requests handl
 - Never fixes application code. A red test is a report, not a repair.
 - Never writes a test that asserts scaffolding or placeholder behavior.
 - Never rewrites `testing-standards.md` to match what it happened to write.
-- Never asks a scope question; the working tree decides.
+- Never asks a scope question; git decides — uncommitted changes, else the feature's committed range.
 
 ## Portability
 
