@@ -143,11 +143,10 @@ profile ini):
   Query via `scripts/search.py --domain <style|color|chart|ux|typography|gsap> "<query>"`
 
 Dan **cek referensi komponen siap pakai** di
-`references/magicui-components/` (65 komponen Magic UI dengan perintah
-install resmi `npx shadcn@latest add "https://magicui.design/r/<nama>"`).
-Saat desain memakai efek/animasi, prioritaskan yang sudah ada — builder
-tidak perlu menulis efek dari nol. Sebutkan nama komponennya di
-`design/NN-*.md` kalau dipakai.
+`references/magicui-components/` (64 komponen Magic UI dengan perintah
+install resmi di field `installation` tiap file JSON — jangan ditulis
+dari memori, dan jangan salin ke perintah package-manager lain: URL-nya
+diambil dari file itu sendiri).
 
 ## Stuck? Open the inspiration shelf, do not freestyle
 
@@ -190,6 +189,49 @@ AI-slop visual. Layar yang dimulai dari pola yang sudah terbukti punya
 ritme dan hierarki yang dirancang manusia; yang dimulai dari kanvas kosong
 menyerupai ribuan mockup AI lain. Satu pola minimum ini adalah pintu
 masuknya; sisanya tetap mengikuti quality bar di atas.
+
+## Identitas visual — sekali per proyek, di kickoff
+
+Quality bar di atas menjaga **bagaimana** sebuah layar dibangun (kontras,
+touch target, bukan AI-slop). Pertanyaan yang lebih awal dan sekali per
+proyek: **kenapa produk ini terlihat seperti produk ini, dan bukan seperti
+ribuan mockup templatik**. Kedua pertanyaan berbeda — yang pertama
+diperiksa per-frame, yang kedua hanya bisa dijawab sebelum frame pertama
+digambar. Jawabannya menjadi bagian dari `design/00-kickoff.md`, bukan
+note per-fitur.
+
+Tiga keputusan, semuanya pada saat kickoff (Step 1 / F1), dijawab sebelum
+token pertama:
+
+1. **Ambil dari bidangnya, bukan dari palet generik.** Warna, tipografi,
+   dan ritme layar diturunkan dari industri, material, dan bahasa visual
+   bidang produk itu. Audit tool terasa seperti dashboard keuangan, bukan
+   landing page konsumer; katalog museum tidak memakai chrome SaaS.
+   Kalau `## Design Reference` atau engineer tidak memberi arahan, ajukan
+   pertanyaannya — jangan memilih palet dari memori.
+2. **Kenali pola cluster AI, sebagai kalibrasi.** Desain yang di-generate
+   hari ini berkumpul di sekitar beberapa wajah: latar cream hangat dengan
+   serif display dan aksen terakota; near-black dengan satu aksen
+   acid-green/vermilion; broadsheet hairlines dan zero border-radius;
+   "SaaS-card kit" — konten dipotong jadi kartu rounded identik, satu
+   border-radius untuk semuanya; dan template chrome — eyebrow label
+   ALL-CAPS tracked-out di atas setiap heading. Ini **tanda kalibrasi,
+   bukan larangan** — tahu kapan kamu berdiri di salah satunya, dan pilih
+   dari alasan, bukan dari kebiasaan.
+3. **Habiskan keberanian di satu tempat.** Satu gestur berani per
+   produk — tipografi display yang besar, atau satu warna jenuh, atau
+   satu pola grid yang tidak biasa — bukan semuanya sekaligus. Produk
+   yang berani di mana-mana tidak berani di mana pun. Pertanyaannya:
+   kalau satu elemen dihapus, apa yang membuat produk ini dikenang?
+
+**Mekanisme, bukan selera.** Setiap keputusan identitas ditulis sebagai
+nilai konkret: 4–6 hex bernama (bukan "biru tua"), 1–2 keluarga font
+dengan peran masing-masing, satu konsep layout dalam satu kalimat.
+Nilai-nilai ini mengalir ke `ui-context.md` sebagai token (lewat
+`/selcy-sync` bila kickoff menyimpannya), sehingga setiap layar
+berikutnya memakainya tanpa kembali bertanya. Kualitas dasar — responsif
+sampai mobile, focus visible, reduced motion, palet harmonis — berlaku
+tanpa diumumkan; itu lantai, bukan ciri.
 
 ## Backend A — the pen.dev CLI
 
@@ -408,7 +450,7 @@ Loop per screen dari `## Design Reference`:
    produk bukan “Click here”. Setelah run selesai, grep artifact-nya:
    pelanggaran yang lolos ditegakkan lewat `start_run` baru yang
    menunjuk tepat pelanggarannya (“hilangkan `alert()` di tombol
-   submit, ganti toast”), bukan lewat edit manual — lihat langkah 4
+   submit, ganti toast”), bukan lewat edit manual — lihat langkah 5
    (post-run anti-slop gate) di Step 2.
 2. `start_run` langsung mengembalikan `runId` — **jangan memblokir turn kamu sambil menunggu di dalamnya**. Hint resmi: run butuh 5–30 menit.
 3. Poll `get_run(runId)` setiap 30–60 detik. `status: "running"` +
@@ -715,7 +757,8 @@ harus dibuang.
 
 ### Step F1: Kickoff
 
-Sama seperti Step 1 mode per-fitur (sekali per proyek): baca
+Sama seperti Step 1 mode per-fitur (sekali per proyek): jawab **tiga
+keputusan identitas visual** dulu (lihat "Identitas visual"), baca
 `ui-context.md`, buat karya produk di backend tercatat dengan
 shell navigasi, ekspor PNG/previewUrl kickoff, tunggu persetujuan
 engineer **sebelum** fitur pertama dibangun. Design system adalah
@@ -841,26 +884,35 @@ baru.
 
 Sekali, setelah `/selcy-sdd` selesai dan sebelum fitur UI pertama:
 
-1. Baca `context/ui-context.md` — ambil token (warna, font, radius) sebagai
+1. Jawab **tiga keputusan identitas visual** dulu (lihat "Identitas
+   visual" di atas) — dari bidang produk, bukan dari palet generik.
+   `context/ui-context.md` sudah mencatat token? Token itu adalah
+   jawabannya; jangan menimpa tanpa `/selcy-sync`. Belum ada? Keputusan
+   identitas ini yang mengisinya, sekali, lewat engineer.
+2. Baca `context/ui-context.md` — ambil token (warna, font, radius) sebagai
    variabel di `.pen` (lewat `SetVariables` di interactive mode atau minta
    di prompt kickoff).
-2. Buat `.pen` produk dengan frame `00 · Panduan` + shell navigasi (header,
+3. Buat `.pen` produk dengan frame `00 · Panduan` + shell navigasi (header,
    sidebar, bottom-nav mobile) + frame `30 · Komponen` katalog komponen
    dasar (tombol, input, badge, card) sesuai token.
-3. Export PNG kickoff, kirim ke engineer untuk persetujuan **sebelum**
+4. Export PNG kickoff, kirim ke engineer untuk persetujuan **sebelum**
    fitur pertama dibangun. Design system adalah kontrak; mengubahnya
    setelah 10 frame ada adalah pekerjaan besar.
-4. Tulis `design/00-kickoff.md`.
+5. Tulis `design/00-kickoff.md` — termasuk **Keputusan identitas**:
+   asal-usul visual dari bidang produk (kalimat), kelompok cluster AI
+   yang sengaja dihindari atau dipilih, dan gestur berani mana yang
+   dipakai sebagai ciri. Bagian ini ditulis sekali dan dipakai sebagai
+   acuan setiap layar berikutnya.
 
-**Backend B:** ganti langkah 1–2 dengan **design system bridge**
+**Backend B:** ganti langkah 1–3 dengan **design system bridge**
 (`create_open_design_design_system` + `set_active_design_system` dari
 `ui-context.md`, lihat bagian Backend B), dan catat `collectionId` proyek
 di `design/00-kickoff.md`. Tidak ada frame `00 · Panduan` — peran index
-dipegang `design/<project>-ref.html`. Langkah 3 (PNG + persetujuan)
+dipegang `design/<project>-ref.html`. Langkah 4 (PNG + persetujuan)
 tetap: ekspor PNG screen kickoff (shell navigasi saja) sebelum fitur
 pertama dibangun.
 
-**Backend C:** ganti langkah 1–2 dengan **Step C0–C3**: cek koneksi MCP
+**Backend C:** ganti langkah 1–3 dengan **Step C0–C3**: cek koneksi MCP
 + akun (sampaikan plan/balance ke engineer), `create_project` (catat
 `projectId` ke `ui-context.md` dan `design/00-kickoff.md`), pilih
 `skillId` dan design system slug bersama engineer. Kickoff run-nya satu
@@ -881,7 +933,39 @@ ada PNG wajib — persetujuan lewat previewUrl.
    `start_run` terpisah dalam project OD yang sama; konsistensi dijaga
    oleh design system slug + prompt yang menyebut screen lain, lihat
    Step C4.)
-4. **Post-run anti-slop gate** — periksa artifact setelah jadi, sebelum
+4. **Reference gate** — deklarasi pola referensi dibuat **sebelum**
+   generate (lihat "Referensi adalah input, bukan pelarian" di atas —
+   pola itu menjadi kerangka prompt di langkah 3). Setelah artifact
+   jadi, periksa mekanis bahwa deklarasi itu bukan pajangan:
+
+   - **Ada deklarasi?** `design/NN-*.md` untuk screen ini sudah ada
+     field **Referensi yang dipakai** dengan minimal satu entri yang
+     menyebut **nama repo** + **blok/pola spesifik** + **alasan**.
+     Kalau field itu kosong atau hanya menyebut nama repo tanpa pola
+     spesifiknya ("memakai animata" — pola mana?), itu bukan deklarasi.
+   - **Pola itu muncul di artifact?** Cek bahwa pola yang dideklarasikan
+     benar-benar ada di hasil: nama komponen magicui/shadcn yang
+     disebut muncul di HTML artifak, atau bentuk layout yang disebut
+     (mis. "bento grid 2-kolom") terlihat di struktur markup/render.
+     Sebutkan titiknya — "pola X dideklarasikan, muncul di sini" —
+     bukan asersi.
+   - **Pelanggaran ditemukan → iterate ulang.** Maksimal 2 ronde fix
+     (sama seperti anti-slop gate), lalu sisanya dilaporkan sebagai
+     owed decision di handoff. **Build tidak pernah diblokir oleh gate
+     ini** — tugasnya membuat keterbukaan, bukan memutuskan: kalau pola
+     yang dideklarasikan ternyata tidak cocok dengan apa yang
+     terbangun, itu informasi yang harus mengalir ke engineer, bukan
+     alasan mengulang desain tanpa batas.
+
+   Backend A: bandingkan deklarasi dengan source frame `.pen` dan render
+   PNG yang sudah di-export.
+   Backend B: bandingkan dengan HTML yang kamu tulis sendiri — ini
+   paling mudah diuji, karena pola dan artifak sama-sama milikmu.
+   Backend C: bandingkan deklarasi dengan artifact setelah `get_run`
+   sukses. **Jangan edit HTML-nya sendiri** — kalau pola deklarasi dan
+   artifact tidak cocok, tegakkan lewat `start_run` baru yang menjelaskan
+   diskrepansinya, seperti post-run anti-slop gate di bawah.
+5. **Post-run anti-slop gate** — periksa artifact setelah jadi, sebelum
    langkah inkonsistensi dan export. Mekanis, bukan selera: grep
    artifact HTML / render frame untuk tanda AI-slop konkret:
 
@@ -899,7 +983,7 @@ ada PNG wajib — persetujuan lewat previewUrl.
 
    **Pelanggaran ditemukan → iterate ulang, bukan diabaikan.** Maksimal
    2 ronde fix, lalu laporkan sisanya sebagai owed decision di handoff
-   (langkah 5 tetap berjalan untuk yang lolos — build tidak diblokir
+   (langkah 6 tetap berjalan untuk yang lolos — build tidak diblokir
    oleh ini, tapi engineer tahu apa yang tidak bersih).
 
    Backend A: grep dilakukan pada source frame `.pen` / render PNG;
@@ -912,19 +996,19 @@ ada PNG wajib — persetujuan lewat previewUrl.
    pelanggaran lewat `start_run` baru yang menunjuk pelanggaran tepat
    (seperti Step C4 butir 1). **Jangan edit HTML-nya sendiri** —
    kontrak "agen OD yang men-generate" tetap berlaku.
-5. **Verifikasi inkonsistensi**: buka render PNG per frame, bandingkan
+6. **Verifikasi inkonsistensi**: buka render PNG per frame, bandingkan
    field/komponen yang sama antar breakpoint. Resolve sebelum export.
    (Backend B: ini dijalankan `check_open_design_artifact` per artifact,
    termasuk screenshot dan preflight. Backend C: baca `agentMessage` +
    `previewUrl` dari `get_run` untuk mengecek hasil tiap run; kalau
    perlu, iterate dengan prompt baru — jangan edit HTML-nya sendiri.)
-6. Export PNG per frame + `-ref.html` (html-tailwind/html-css sesuai stack).
+7. Export PNG per frame + `-ref.html` (html-tailwind/html-css sesuai stack).
    (Backend B: tiga artifak di bagian Backend B — PNG per screen, `-ref.html`
    per screen, index. Semua di `.open-design/NN-<slug>/exports/` kecuali
    index, lalu symlink ke `design/`. Backend C: artifact sudah ditulis
    agen OD ke `artifactPaths`; tugasmu hanya symlink ke `design/` —
    lihat Step C5.)
-7. Update frame `00 · Panduan` (backend A) atau index
+8. Update frame `00 · Panduan` (backend A) atau index
    `design/<project>-ref.html` (backend B/C) agar tetap menjadi indeks yang
    akurat.
 
@@ -1006,3 +1090,26 @@ ketersediaan (lihat "The three backends"). Symlink butuh Developer Mode
 atau hak admin di Windows; Git Bash `ln -s` berjalan tanpa keduanya. Di
 Linux `ln -sfn` berjalan tanpa hak khusus. Shell snippets are POSIX
 reference, not literal scripts.
+
+**Dua dependensi yang tidak ada di repo ini.** Selain backend, ada dua
+hal yang diasumsikan ada di profil pelaksana (Hermes) dan **tidak
+terbawa saat skill ini dipasang di tempat lain**:
+
+1. **Profil antislop** — `antislop`, `antislop-ui`,
+   `antislop-layoutmobile`, `antislop-copywriting`, `ui-ux-pro-max`
+   (Step 2 butir 2 dan 5). Tanpa profil ini, quality bar yang
+   dijalankan hanya yang tertulis di skill ini — kerangka paling
+   minimal, bukan yang dirancang. Saat memasang skill ini di profil
+   lain, katakan hal ini secara eksplisit; jangan biarkan pemasang
+   mengira quality bar utuh.
+2. **Repo referensi desain** — `references/design-inspiration.md`,
+   `references/magicui-components/`, dan repo lokal lainnya
+   (`awesome-design-md`, `animata`, `shadcn-ui`, dan kawan-kawan,
+   defaultnya di `/root/.hermes/profiles/selcy/cache/design-refs/`).
+   Repo lokal itu tidak dikirim bersama skill. Tanpa mereka, aturan
+   "minimal satu pola referensi" (reference gate, Step 2 butir 4)
+   tidak bisa dipenuhi — tidak ada yang bisa dideklarasikan.
+
+Mengabaikan keduanya membuat skill ini terlihat portabel padahal
+kualitasnya bergantung pada hal-hal yang tidak tercantum di sini.
+

@@ -11,10 +11,10 @@
         "video": "https://cdn.magicui.design/tweet-card.mp4"
     },
     "installation": {
-        "pnpm": "pnpm dlx shadcn@latest add \"\"",
-        "npm": "npx shadcn@latest add \"\"",
-        "yarn": "yarn dlx shadcn@latest add \"\"",
-        "bun": "bunx --bun shadcn@latest add \"\""
+        "pnpm": "pnpm dlx shadcn@latest add \"https://magicui.design/r/tweet-card\"",
+        "npm": "npx shadcn@latest add \"https://magicui.design/r/tweet-card\"",
+        "yarn": "yarn dlx shadcn@latest add \"https://magicui.design/r/tweet-card\"",
+        "bun": "bunx --bun shadcn@latest add \"https://magicui.design/r/tweet-card\""
     },
     "props": [],
     "usage": "import { ClientTweetCard } from \"@/registry/magicui/client-tweet-card\";\n\n/**\n * <TweetCard /> (Server Side Only)\n * <ClientTweetCard /> (Client Side Only)\n */\nexport default function TweetDemo() {\n  return <ClientTweetCard id=\"1668408059125702661\" />;\n}\n",

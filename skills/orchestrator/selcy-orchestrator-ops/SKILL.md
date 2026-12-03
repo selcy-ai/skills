@@ -298,6 +298,33 @@ test are a minority of the cost and they are the only stages that catch a
 builder that commits a half-feature; the aggregate shows the rework loops are
 the expensive part, not the verification.
 
+**Per-stage answers "is the loop paying for itself"; per-feature answers
+"which feature paid the most, and why".** The script takes a `--feature` flag
+that re-groups the same sessions by feature number instead of stage — one row
+per feature (build + review + test, total), with the stage breakdown nested
+under it, and an `unattributed` row for sessions whose title carries no
+feature number, so a title-convention drift is a visible line rather than a
+total that silently shrinks:
+
+```bash
+python3 <skill-dir>/scripts/session-cost.py /root/workspaces/agent-build/<project> --feature
+python3 <skill-dir>/scripts/session-cost.py --feature 04 /root/workspaces/agent-build/<project>
+```
+
+The feature number is parsed from the session title — the same title B1a/B3a
+pass to `opencode run --title` and the card records as its session id — so
+this is a re-grouping of data the loop already holds, not a new contract. Use
+per-stage for the architecture question (does review earn its keep against
+build?) and per-feature for triage (which feature cost the most, and was it
+rework, scope, or a mis-shaped spec?). A feature whose cost is dominated by
+sibling build sessions is the resume rule breaking again — the fix is in
+*Diagnosing a stuck run*, not in the structure of the loop.
+
+The same prohibition applies to the per-feature view, and it applies more
+strongly there: a single expensive feature is never an argument for skipping
+its verification. Cost per feature names where the spend went; it never
+justifies lowering the depth of the proof behind a closed card.
+
 ## Answering a block
 
 A card that blocks more than twice on the same reason lands in `triage` with

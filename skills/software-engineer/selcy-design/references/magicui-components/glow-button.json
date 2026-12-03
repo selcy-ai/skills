@@ -5,8 +5,8 @@
     "installation": {
         "pnpm": "pnpm dlx shadcn@latest add \"https://magicui.design/r/glow-button\"",
         "npm": "npx shadcn@latest add \"https://magicui.design/r/glow-button\"",
-        "yarn": "npx shadcn@latest add \"https://magicui.design/r/glow-button\"",
-        "bun": "bun x --bun shadcn@latest add \"https://magicui.design/r/glow-button\""
+        "yarn": "yarn dlx shadcn@latest add \"https://magicui.design/r/glow-button\"",
+        "bun": "bunx --bun shadcn@latest add \"https://magicui.design/r/glow-button\""
     },
     "props": [
         {
