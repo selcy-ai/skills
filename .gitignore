@@ -1,0 +1,6 @@
+# Python interpreter cache (regenerated on every run; never source)
+__pycache__/
+*.pyc
+
+# Local backup / duplicate artifacts from reference editing
+*.bak
