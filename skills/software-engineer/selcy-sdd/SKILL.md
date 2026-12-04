@@ -195,7 +195,7 @@ Say the split out loud in the report, with the reason. The engineer may disagree
 - **Named services and surfaces.** The module or file the work lives in, and the routes or pages it exposes. "Add a list page" without the path is a guess the builder makes once and every later feature depends on.
 - **A `## Depends-On` section — explicit, never inferred.** Either a list of feature numbers this feature requires to be built first (`## Depends-On: 02, 03`) or `## Depends-On: none`. Never blank, never "see above". Dependency is a scheduling decision the engineer owns: if the feature reads a table another feature creates, or renders a screen another feature routes to, the engineer says so; a spec that leaves it silent is a spec that lets the orchestrator guess, and the orchestrator must not guess. When in doubt, write the conservative dependency (`Depends-On: 02`) — serial is always safe, a wrong parallel start is not.
 - **Named permissions and boundaries.** Who can do what, and how the feature is isolated from other tenants, users, or modules. Absent this, the builder ships an open endpoint and calls it done.
-- **A `## Design Reference` section when the feature has a user-facing surface.** A UI feature with no mockup is a feature the builder will design mid build, and whatever it invents becomes the look every later feature inherits. When the project chose mockups at planning time, every spec that renders a screen carries this section naming: the screens it needs, the breakpoints (desktop 1360, mobile 390, tablet 820 only when the spec asks), and whether a ready-made component covers part of it. `/selcy-design` reads this section and turns it into frames in the project's single `.pen` file plus an exported `design/<project>-ref.html`; `/selcy-implement` reads both as the visual contract. A spec for a UI surface with no `## Design Reference` is an owed decision, not a license for the builder to freelance the design — say so at the confirmation panel rather than letting it pass silently.
+- **A `## Design Reference` section when the feature has a user-facing surface *and* the project chose design-first.** A UI feature with no mockup is a feature the builder will design mid build, and whatever it invents becomes the look every later feature inherits. When the project chose mockups at planning time, every spec that renders a screen carries this section naming: the screens it needs, the breakpoints (desktop 1360, mobile 390, tablet 820 only when the spec asks), and whether a ready-made component covers part of it. `/selcy-design` reads this section and turns it into frames in the project's single `.pen` file plus an exported `design/<project>-ref.html`; `/selcy-implement` reads both as the visual contract. A spec for a UI surface with no `## Design Reference` **on a design-first project** is an owed decision, not a license for the builder to freelance the design — say so at the confirmation panel rather than letting it pass silently. The build-direct case is the mirror image and just as binding: the engineer already answered this question at planning time, so a build-direct spec with no `## Design Reference` is the plan kept, not a gap to repair — and the section is omitted outright, never printed with a `None.` body (Step 4, item 5).
 - **Honest placeholders.** When a part of the feature depends on a later feature, say so and show a placeholder that does not pretend to be the real thing. A zero that looks like a computed total is a lie the next feature has to unwind.
 - **A `## Scope Limits` section with at least one deferred item and a one line why.** A spec that cannot name anything it is not doing has not been scoped; it is a wish.
 - **A `## Check When Done` where every item is verifiable by running something**, not by reading the code. "Build passes" is verifiable. "The code is clean" is not. If an item cannot be phrased as an action with a pass or fail result, it is not a check.
@@ -211,6 +211,7 @@ Rules that apply to every generated file:
 - Respect the language chosen in the interview for generated files. Code, file paths, command flags, and identifiers stay in English regardless.
 - **A standards file is a contract, not a survey.** Write rules the project will actually enforce, in the imperative. If the interview did not settle a field, ask rather than inventing it. This is the one place the skill must not silently decide.
 - `progress-tracker.md` is written fresh: current phase `Specs generated, build not started`, current goal feature 00, completed `None yet`, next up feature 00 then 01, and any open questions the interview left.
+- **Every generated tracker carries a `## Context Bundle State` section.** List in it every bundle file this run actually wrote under `context/` (the 12 context files plus `feature-specs/`), one line each in the form `_`<path>` — ada — <writer>`_. Then append **three entries for files that do not exist yet**, and say so plainly: `context/debt.md` — akan muncul saat dipakai — `/selcy-debt`, `context/.reviews/` — akan muncul saat dipakai — `/selcy-check review`, and `context/debug-log.md` — akan muncul saat dipakai — `/selcy-debug`. Naming them at seeding is what makes `.reviews/`, `debt.md`, and `debug-log.md` part of the bundle's manifest instead of files a later skill invents and no other skill expects. Do not list a file that was not written, and do not omit one that was.
 
 ### Step 4: Generate feature specs
 
@@ -220,12 +221,46 @@ Read `decision-gate.md` in full, then process features in order, `00-project-set
 2. Resolve each against state and the generated context files. Already answered → fill it in, silently.
 3. Unresolved → collect them and ask, batched, one round for that feature. This is the only place generation pauses. If a feature resolves fully, write it without asking and say so.
 4. **Check the size again, on the actual content you are about to write.** The Step 2 check runs on the plan; this one runs on the spec. If the decisions you enumerated span more than one module or surface, or the `## Check When Done` list runs long, stop and split here rather than writing an oversized spec. Letter the parts and generate each as its own spec. A split now is cheaper than a split after the build has started, and it is the same rule.
-5. Read `templates/feature-spec.md` (or `templates/project-setup.md` for feature 00), write `context/feature-specs/NN-kebab-name.md`.
+5. Read `templates/feature-spec.md` (or `templates/project-setup.md` for feature 00), write `context/feature-specs/NN-kebab-name.md`. **The `## Design Reference` section is conditional on the planning-time design decision, and the template prints it unconditionally — so you must not.** When state records **build-direct**, omit the section entirely, heading and block: a spec for a build-direct project never carries `## Design Reference`, and `None.` in the body is not the same as omitting it. Every reader downstream tests for the section's *presence* — `/selcy-design` Step 0 stops when it cannot find it, `/selcy-check` review compares the render against it, the orchestrator schedules design-before-builder when it sees it — and a heading with `None.` underneath still passes all of those tests, so a build-direct project silently acquires a design stage nobody chose. When state records **design-first**, every spec that renders a screen carries the section with a real reference; `None.` is only ever written by a design-first project for a feature that genuinely has no UI surface. If you are about to write the heading on a build-direct project, delete the section instead — the engineer declined to design, they did not decline to design this one feature.
 6. **Every spec ends with a mandatory `## Progress Tracker` section** naming the exact `progress-tracker.md` fields to update when the feature lands. This is what makes the per chat loop work without the engineer repeating instructions.
 7. **Every spec except `00-project-setup` carries a `## Commit and Push` section** with the fixed order: `Check When Done` passes, tests green, lint and typecheck green, then commit and push. The branch comes from the Stage 5b branch strategy, **written, not asked**: trunk-based on `main` → the spec says commit to `main`; feature branches → the spec names the branch. The panel is only generated when the bundle names no branch strategy at all. This is what lets the orchestrator delegate the build to `/selcy-implement` without it blocking every feature on a question Stage 5b already answered. Never commit on a red test. `00-project-setup` carries the same section, minus the push step when Stage 5b recorded no repository URL: the project is local only, so it commits locally, tags `feat-00`, and never pushes — local-only is a first-class mode here, not a gap. When the project is local-only, every spec's `## Commit and Push` says `local-only` explicitly, so the builder never has to guess whether a push is owed.
 8. Update state: that feature's spec is `generated`.
+9. **Check every `## Check When Done` item against the standards files, now.** A check item is a claim that something will be run later, and a claim that contradicts a standards file at generation time is a red test the project has already scheduled. For each item, name the standards file that governs it — money → `data-model.md`'s money rule, errors → `error-handling.md`'s envelope, validation → `security-standards.md`'s boundary rule, tests → `testing-standards.md`'s pyramid — and confirm the item asks for what that file actually requires: the type and threshold the money rule names, the shape the envelope defines, the boundary validation happens at, the layer the pyramid tests first. An item that asks for less than the standard is a spec that ships below its own contract; an item that asks for something the standard does not name is a claim with no owner, and the item itself must say whose decision it is. This check runs at generation, not at build and not at a red test three features later — the whole point of writing the check down is that the standards are in front of you at this moment, and a currency symbol that violates the money rule is free to fix here and expensive to fix once a builder has coded against the item. When an item and a standard genuinely disagree and the standard is what is wrong, that is an owed decision for the panel, not a silent edit to either file.
 
 Never batch questions across features. One feature's unresolved decisions per round, so you can approve or correct one feature at a time, exactly like the chat loop it feeds.
+
+**Post-generation placeholder gate — mechanical, not taste.** The templates
+carry ALL_CAPS placeholders (`<ERROR_CATEGORIES_TABLE_ROWS>` and their kin)
+precisely so that a field nobody settled cannot quietly become prose: a
+placeholder is a question the interview owns, and prose written over one is
+the question answered by nobody. After the bundle and the specs are written,
+grep the files you **wrote** under `context/` — not `templates/`, whose
+markers are the scaffolding the generator consumes — for what should now be
+gone:
+
+- `<[A-Z][A-Z_]*>` in any generated context file or spec. A placeholder that
+  survived generation is a field the interview did not settle and the
+  generator papered over instead of asking. This is exactly the class
+  `error-handling.md`'s shape was written to end: a bundle cannot spend
+  forty lines defining an error envelope and leave its categories table a
+  placeholder in the same file.
+- `TODO`, `FIXME`, `XXX`, `TBD` in a generated file. A generated file that
+  leans on a TODO is a bundle file no later chat will read as a contract.
+- `etc.`, `and so on`, `as needed`, `various` in a standards file. A rule
+  that cannot name what it applies to is a suggestion, and standards files
+  are not suggestions (the rule above).
+- A numbered invariant or rule left unnumbered. An invariant with no number
+  cannot be cited by a spec, a money gate, or a review.
+
+**A survivor is a gap, not a silently better file.** Fix it, max 2 rounds —
+and a round is "fill this field from the interview, or ask the question it
+implies", never "delete the placeholder to make the grep clean", because a
+deleted placeholder is a contract field that vanished. Whatever survives
+2 rounds is an **owed decision**: name it in the handoff report (Step 5) as
+an unfilled placeholder, so the engineer knows exactly which contract the
+bundle did not settle. Generation is never blocked by this gate — the bundle
+is handed over with its gaps named, not hidden, and the build starts on a
+bundle whose every file is either a contract or a named gap.
 
 ### Step 5: Handoff report
 

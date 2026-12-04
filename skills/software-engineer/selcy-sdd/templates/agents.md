@@ -24,8 +24,11 @@ Read the following files in order before implementing or making any architectura
 10. `context/code-standards.md` — implementation rules and conventions
 11. `context/ai-workflow-rules.md` — development workflow, scoping rules, and delivery approach
 12. `context/progress-tracker.md` — current phase, completed work, open questions, and next steps
+13. `context/debt.md` — pre-existing bugs and per-module gotchas, each with an owning feature. Run `/selcy-debt <module>` before touching that module
 
 Update `context/progress-tracker.md` after each meaningful implementation change. The feature spec's `## Progress Tracker` section names the exact fields to touch.
+
+`context/debt.md`, `context/.reviews/`, and `context/debug-log.md` are bundle files that do not exist until the loop first needs them: `debt.md` is written by `/selcy-debt`, `.reviews/` by `/selcy-check review`, `debug-log.md` by `/selcy-debug`. All three are listed ahead of time in the tracker's `## Context Bundle State` section. A `context/.reviews/<feature>.md` there means a review round already ran on that feature — read it before re-reviewing. A `context/debug-log.md` entry means a bug on this codebase was already investigated and its rejected hypotheses recorded — read it before re-probing the same symptom.
 
 ## Working In One Feature Per Chat
 
@@ -39,6 +42,16 @@ This project is built one feature at a time, one chat at a time. That is deliber
 ## Standards Are Contracts, Not Suggestions
 
 The standards files (architecture, security, error handling, testing, data model) are inherited by every feature spec. A feature may add to them but never relax them. If a spec contradicts a standards file, the standards file wins.
+
+## When Two Standards Disagree
+
+The rule above settles spec-vs-standards. It does not settle **standards-vs-standards**, and two standards files can both be followed in good faith and still conflict on one behavior — `security-standards.md` says validate every input at the boundary, `error-handling.md` says the envelope is the only error shape the module may produce, and a spec is now caught between what "validate" produces and what the envelope permits. When that happens, the precedence is fixed, and it is not alphabetical:
+
+**`security-standards.md` > `data-model.md` > `error-handling.md` > `testing-standards.md` > `architecture-standards.md` > everything else.**
+
+A security requirement outranks a data-model convenience, which outranks how errors are shaped, which outranks how the result is tested — a wrong test plan is a slow feature, a wrong error shape is a debugging session, wrong data is a production incident, and a wrong security decision is somebody else's data. Load-bearing order, highest consequence first.
+
+The precedence resolves the **behavior**, not the **edit**: the losing file is not silently rewritten, and the winning file is not treated as having always said the winner's version. The conflict is a decision the engineer owns — `/selcy-grill` settles it, both files get their surgical edit or their explicit "this file loses to X on Y, by decision", and `/selcy-sync` is what flags the specs the resolution made stale. A builder that hits the conflict mid-build stops and points back here; a builder that picks whichever standard it read last has made a security decision by reading order.
 
 ## Context Files Are The Spec
 

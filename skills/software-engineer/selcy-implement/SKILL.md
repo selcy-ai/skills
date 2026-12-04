@@ -53,9 +53,58 @@ Read `AGENTS.md` at the project root and follow its read order exactly: it lists
 
 **Where it lives matters.** The read order is at the **project root**, not under `context/`, because that is the file agents auto-load. If you find a `context/AGENTS.md` instead, read it — it is a bundle from before the root convention, and the bundle is still the bundle — but say so in one line, because that project needs the one-time move `/selcy-sdd` documents.
 
+**Read `context/debt.md` for the modules this feature touches, before you build.** `debt.md` is a bundle file the read order names: it holds pre-existing bugs and per-module gotchas, each owned by a feature or module. Before writing code, list the modules the spec's `## Named services and surfaces` names, then check `debt.md` for each — `selcy-debt <module>` is the filtered read. A gotcha recorded there was paid for by an earlier chat; not reading it means paying for it again. If `debt.md` does not exist yet, say so in one line and continue — nothing is owed, the ledger is just empty. Never fix a row while building: it is out of scope, and `/selcy-debt` is what records it.
+
 Do not read other feature specs. They are out of scope, and reading them invites scope creep.
 
 The standards files (architecture, security, error handling, testing, data model) are contracts. A feature may add to them, never relax them. If a spec contradicts a standards file, the standards file wins, and you say so rather than building the contradiction.
+
+**The spec's sections must agree with each other before any of them can be
+built.** An internally contradictory spec passes every check this skill
+makes *outside* the spec, because each section reads fine on its own: the
+input coverage gate below checks the spec's values against the bundle, and
+the bundle rarely contradicts the spec — the spec contradicts *itself*,
+one section against another. Build that spec and the contradiction becomes
+code, where it is found later by review, by a test, or by a user — never by
+the stage that could have caught it for free. This gate runs on the one
+spec you just loaded and nothing else, so it violates nothing in the
+paragraph above: other feature specs stay unread.
+
+Read the spec as a whole and cross-compare its sections on the **same
+behavior**:
+
+- **`## Goal` vs `## Implementation`.** A behavior the goal promises that
+  the implementation never names — a promise with no plan — or an
+  implementation step that exists for a behavior the goal never claimed —
+  a plan with no promise, which is scope creep written into the spec before
+  any code exists to creep.
+- **`## Implementation` vs `## Check When Done`.** Every `Check When Done`
+  item must be verifiable from a behavior the implementation names: an item
+  that tests a behavior the implementation never names is a contract no
+  builder can satisfy, however hard they work. The reverse case —
+  implemented behavior with no verifying item — is a coverage question, and
+  it belongs to the gate below, not here; this gate hunts *contradiction*,
+  and mixing the two dilutes both.
+- **`## Scope Limits` vs `## Goal` and `## Implementation`.** A limit that
+  excludes a behavior the other sections name. Scope limits are the spec's
+  "we are not doing this"; when another section quietly does it, the limit
+  is not a limit, and the builder will follow whichever half they read
+  last.
+- **`## Design` vs every section that describes behavior.** A state,
+  surface, or interaction `## Design` draws that no other section carries,
+  or one another section names that `## Design` omits.
+
+A contradiction found here is a **stop, not a judgment call**: name the two
+sections, the behavior they disagree on, and quote the exact words on each
+side — the engineer needs both halves to fix the spec, not your summary of
+them. Route it the same way the coverage gate routes a decision it cannot
+answer: **regenerate** via `/selcy-sdd specs <feature>` when the
+contradiction is load bearing (it came from planning, and planning owns
+it), or **answer now** when it is one stray bullet the engineer can strike
+or repair, so the fix lands in the spec before any code exists to be wrong
+about it. Never silently pick a side and never build to the section that
+"looks more likely": a spec that disagrees with itself has no more likely
+side, and whichever half you build, the other half becomes the bug report.
 
 ### Step 2: The input coverage gate
 
@@ -171,6 +220,10 @@ shortcut: <ceiling>, <when to upgrade>
 
 One line, next to the code it describes: the **ceiling** is the limit where the shortcut stops being safe, the **trigger** is the event that says it is time to fix it. `// shortcut: cache in memory, fine to 50 active users — move to redis when we pass that` is a decision the next chat can read. A shortcut with no ceiling is not a shortcut, it is an unnoticed debt — and a shortcut that collapses under a load it never named is a production incident that the ledger predicted.
 
+**The marker is a pair, not a comment.** Writing it in the code is half the contract; the other half is a row in `context/debt.md`. When you install a shortcut, append a `shortcut:` row there — the marker text, the module it lives in, the feature that installed it — so the ledger has it even for a reader who never opens that file. `/selcy-debt shortcuts` greps the repo for `shortcut:` comments and builds its ledger from them; a marker with no debt.md row is invisible to a chat that reads only the ledger, and a debt.md row with no in-code marker is invisible to `/selcy-debt shortcuts`. Write both, in the same step.
+
+**An ambiguous CLI choice is a shortcut, not a guess you outgrew.** The stack's run, test, and lint commands are the most consequential unknowns a builder touches: three flags could all plausibly be the right one, the project has no precedent because it is new, and the wrong pick runs the suite against the wrong thing and reports green. When the command is genuinely ambiguous — two invocations both look correct and no standards file, `AGENTS.md`, or existing script names which one — pick the one that works, prove it runs (Step 3's "write real code, then run it"), and mark the call with the same `shortcut:` pair: `// shortcut: using `npm test -- --filter=feat-02` until the suite grows past 200 files — move to a per-module runner when it does`. The ceiling is what makes the guess legible: the next chat inherits a chosen command with its expiry date instead of inheriting a mystery and re-deriving it. A command chosen arbitrarily and left unmarked is a decision every future chat re-litigates in isolation; a command chosen and marked is settled once, and `/selcy-debt shortcuts` is what surfaces it when the ceiling arrives.
+
 Never cut what the spec or the standards name: validation at trust boundaries, error handling that prevents data loss, security, accessibility, the rollback path (the down script, the retained previous tag, the kill switch), the SLO a service must meet, anything `## Check When Done` claims. Trim the code; keep the contract.
 
 ### Step 4: Self check
@@ -182,6 +235,38 @@ Run, in order:
 3. The test suite, if `testing-standards.md` requires tests for this feature.
 
 A red item is a stop condition, not a thing to commit around. Fix it before Step 6. If an item cannot pass because the spec itself is wrong, that is an owed decision: go back to Step 2, do not silently build something else.
+
+**Post-build anti-slop gate — mechanical, not taste.** After the checks above
+and before the tracker moves to Completed, grep the code **this feature**
+produced for signatures that cost nothing to check and everything to ship:
+
+- A production `console.log` / `print` / `fmt.Println` left in a path that is
+  not the logger. A debug print in production is a future log line waiting to
+  carry a secret.
+- `TODO` / `FIXME` / `XXX` this feature wrote itself. A TODO written by the
+  feature that owed the work is a debt that never gets a ledger row: if it is
+  real work it goes to `/selcy-debt` with a named ceiling (the marker is a
+  pair, not a comment — Step 3), and if it is not real work it is deleted.
+- Hardcoded secrets and credentials — API keys, tokens, passwords, connection
+  strings in source. Check each is read from the environment or the env var
+  table, not embedded. This one is never "legitimate": a found hardcoded
+  secret is a fail, not a round.
+- Commented-out code blocks. Yesterday's diff, kept where no diff tool will
+  ever show it. Delete it; the repo remembers.
+- `catch` blocks that swallow — empty `catch (e) {}`, `except: pass`, a
+  `try` whose handler returns a silent default. A failure path that cannot
+  fail out loud is a bug that waits for production, and it is the same
+  envelope `error-handling.md` defines a shape for.
+
+**A hit is not always a bug, and a clean grep is never a pass.** Fix what is
+real, max 2 rounds: a `console.log` in a CLI's own verbose output may be
+legitimate, and a TODO inherited from before this feature is not this
+feature's to pay — name it and leave it. Whatever survives 2 rounds, or is
+legitimately kept, is named in the handoff (Step 7) as a known-sloppy area,
+not left for the next chat to rediscover. **The build is never blocked by
+this gate**: the tracker moves to Completed either way, and the report
+carries what is not clean, so the engineer decides what to pay for and what
+to carry.
 
 ### Step 5: Update progress-tracker.md
 

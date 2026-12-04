@@ -89,12 +89,20 @@ This is why the skill is split in two:
 
 ## Prerequisites
 
-All four must be true, or the skill stops and says which one is missing:
+All six must be true, or the skill stops and says which one is missing:
 
 1. A `context/` bundle exists in the project directory — written by `@selcy-sdd`, reverse-engineered by `@selcy-audit`, or carrying a change spec from `@selcy-sdd change`. Any of the three doors works. The orchestrator reads the tracker, not the bundle's origin, and a change spec is worked exactly like a feature spec.
 2. `context/progress-tracker.md` names a current goal that is a spec file in `context/feature-specs/`.
 3. `opencode` is on PATH and can run in the project directory.
 4. The kanban toolset is enabled on the profile running this skill (`hermes tools enable kanban` on the current profile). Without it the `kanban_*` tools are not in the schema and the worker cannot close its own card. **There is no separate `selcy-orchestrator` profile to create** — the profile that runs this skill is the worker. If you are running this in the `selcy` profile, `selcy` *is* the orchestrator the dispatcher spawns; `assignee="selcy-orchestrator"` in the card below names the role, and the profile running the skill fills it. A project whose profile has the kanban tools is autopilot-ready; one that does not, runs hybrid (see the Scheduling section). Both modes delegate to the same `@selcy-implement` / `@selcy-check` / `@selcy-test` commands.
+5. **The delegation form itself is probed, once, before the first delegation** — not assumed. Run the exact shape every later delegation will use, with a trivial `--auto` that cannot do damage:
+
+   ```bash
+   cd <project-dir> && opencode run --title "probe" --auto "echo ready"
+   ```
+
+   Exit non-zero, or exit zero with output that is a usage block / `Unrecognized flag` / any error text, means the form is wrong on this client — stop and say so, naming the flag or parse that failed. A flag that does not exist on this `opencode` build must be caught here, at the gate, not sixty seconds into the first build where the engineer finds a dead card and no build. The probe is the only test of the delegation that costs nothing; the first real build is the expensive one. Do not substitute `opencode run --help` for the probe — a help listing says the CLI parses, it does not say the delegation shape runs.
+6. **The project is a git repository, or the engineer has acknowledged the degraded mode out loud.** Not a silent assumption, because the loop leans on git at every stage: the review's diff comes from `git diff`, the test window from `git status`, the checkpoint from `git tag feat-<NN>`, the close from a commit, and ops verifies all four against the repo. A project that is not a repo (a greenfield seeded with `Hosting: local only` and no `git init`, a spike, a scratch build) does not have those artifacts, and the loop must not discover it at the first delegation. When it is not a repo, **say so and ask**: either `git init` first (run it, then continue — the loop is unchanged once the repo exists), or run degraded with the engineer having heard the cost. The acknowledgement must name what stops working: no review diff and no checkpoint tag, so `@selcy-check review` and `@selcy-test` fall back to their named non-git branches (whole-file review instead of diff, file-mtime window instead of `git status`), and ops's artifact verification degrades to checking the files exist on disk. The build itself — `@selcy-implement` delegating, gating, building, updating the tracker — is unaffected. In degraded mode, say "running degraded, no git" in each report so the engineer never reads a verdict that silently skipped the git-backed stages.
 
 The skill never edits the feature list and never runs `@selcy-audit` or `@selcy-sdd change` — those are the other two doors into a bundle, and if the bundle exists they stay named, never run. `@selcy-sdd` is the single and only exception, and it fires exactly once per project: **at bootstrap, when there is no `context/` bundle to read.**
 
@@ -164,6 +172,7 @@ kanban_create(
 Rules that make this safe:
 
 - **One feature per card, one card per feature.** Never two features on one card. A failure must stay contained to one feature.
+- **Title numbering is the loop's join key — keep it consistent across cards.** The session prefix is derived once per project from the directory name, so it is not yours to validate; what must hold is the `feat-<NN>` convention every later stage keys off. The card title, the session title the build delegation passes to `opencode run --title`, the review and test session names (B3a/B3b), the per-feature git tag, and the session-cost attribution script all read the same `NN`. Two cards for feature 04 — one titled `Build 04: …` and one `Build 4: …` — split that feature's spend across two keys and look like two features to every downstream reader. Before finishing A1, `kanban_list` the cards you created and confirm the numbers are zero-padded two-digit, sequential, and match the spec filenames exactly.
 - **Parents are the DAG edges, nothing else.** A card's `parents` are exactly the features its spec's `## Depends-On` names, plus any overlap edge from the planning check (`@selcy-sdd` records those at freeze time). Never chain cards in tracker order when the spec says otherwise — a worker that links "the card before it" is a worker guessing an edge, and an edge the engineer did not write is a scheduling decision stolen from them. A feature with `Depends-On: none` gets no parents and is ready from the first wave.
 - **Multiple parents, one promotion rule.** The dispatcher promotes a card to `ready` only when *all* its parents are done. That is what makes `06 Depends-On: none` parallel-safe while `04 Depends-On: 01, 02, 03` waits — the graph is the truth, not the list order.
 - **The body is a pointer, not a brief.** Do not paraphrase the spec, do not add requirements, do not scope it. The builder reads the spec; your summary can only lose information.
@@ -234,6 +243,37 @@ List the card ids you created, in order, the concurrency answer, and the
 preview URL (with the login credentials below). Then finish. Do not start
 working the cards yourself — the dispatcher will spawn you for the first one
 within 60 seconds.
+
+**Name the mechanisms this graph leaves inert, in the same report.** The
+orchestrator offers several controls whose value depends entirely on the
+shape of the dependency graph, and a chain-shaped project silently switches
+all of them off while the engineer believes they are configured. Count them
+from the board you just built and say which will not fire:
+
+- **The concurrency limit.** When every wave has exactly one ready feature — a
+  pure chain, `00 → 01 → 02 → …`, or a graph whose overlap edges serialize it
+  (two features naming the same module never run side by side) — the cap is
+  never reached, whatever number the engineer picked. A chain of five features
+  runs one build at a time at concurrency 2, 3, or 10. Report it as: *"concurrency
+  recorded as N, but this graph is a chain — N builds will never be in flight;
+  the answer changes nothing here."* Do not let the recorded answer read as a
+  tuned setting on a project where it is decoration.
+- **Worktree isolation.** Separate worktrees exist so two builds can touch the
+  same files without merging two diffs over them. On a serial graph only one
+  build is ever alive, and every build runs in the main tree. The engineer who
+  later wonders where the `wt-<NN>` branches went is looking for a mechanism
+  that was never switched on.
+- **The wave-sibling review session name.** `feat-w<N>-review` names a review
+  that covers siblings of one wave (B3a). On a chain, every review is a serial
+  `feat-<NN>-<slug>-review`, and the wave-named form never appears — so an
+  engineer grepping for it finds nothing and must not conclude the reviews
+  were skipped.
+
+An engineer who discovers six features deep that nothing ever ran in parallel
+discovers it by noticing the wall clock, which is the expensive way to learn
+a fact the board held at bootstrap. A chain is not a misconfiguration — it is
+a legitimate graph shape, often the safest one; the failure is reporting a
+configured dial without saying it is unwired.
 
 ## Phase B: The worker loop
 
@@ -420,7 +460,7 @@ The commands below are written with `@`. If the recorded prefix is `/`, use `/se
 #### B1a. First delegation — create the session
 
 ```bash
-opencode run --dir <project-dir> --title "feat-<NN>-<slug>" --model <build-model> --auto "@selcy-implement <NN>"
+cd <project-dir> && opencode run --title "feat-<NN>-<slug>" --model <build-model> --auto "@selcy-implement <NN>"
 ```
 
 `<build-model>` comes from the `## Models` section of `progress-tracker.md`,
@@ -440,11 +480,11 @@ The `--title` is what makes the session findable in the list later. A session wi
 
 **Parallel delegation: one worktree per feature.** When this feature is part of
 a wave with siblings in flight, it does not build in the main working tree.
-Create a worktree first and point `--dir` at it:
+Create a worktree first and run the delegation from inside it:
 
 ```bash
 git -C <project-dir> worktree add ../wt-<NN> -b feat/<NN> main
-opencode run --dir <project-dir>/../wt-<NN> --title "feat-<NN>-<slug>" --model <build-model> --auto "@selcy-implement <NN>"
+cd <project-dir>/../wt-<NN> && opencode run --title "feat-<NN>-<slug>" --model <build-model> --auto "@selcy-implement <NN>"
 ```
 
 Two builders in one working tree is a conflict before it is a merge; the
@@ -467,7 +507,7 @@ Do this immediately, not after the build. If the worker dies before the run fini
 If the card already names a build session, continue it. Do not create a new one.
 
 ```bash
-opencode run --dir <project-dir> --session ses_<id> --auto "@selcy-implement <NN>"
+cd <project-dir> && opencode run --session ses_<id> --auto "@selcy-implement <NN>"
 ```
 
 `--continue` resumes the most recent session in the project directory; `--session <id>` resumes the specific one this card named. Prefer `--session`, because with more than one feature in flight the most recent session is not necessarily this card's.
@@ -479,24 +519,25 @@ Rules that make this safe:
 - **Delegate, do not paraphrase.** The command names the skill and the feature, nothing else. Do not restate the spec, do not add requirements, do not scope it. `@selcy-implement` reads the spec; your summary can only lose information.
 - **Use the recorded prefix.** The one permitted variation is the single-character prefix settled once per project by the detection rule above (`@` or `/`). Everything else — the skill name, the feature number, the absence of extra prose — is fixed.
 - **One feature per run.** Never two. A failure must stay contained to one feature.
-- **`--dir` pins the working directory.** The worker may be running from elsewhere; the build must happen in the project directory.
+- **Pin the working directory with `cd`, not a flag.** Every delegation below starts `cd <project-dir> && opencode run …`. The worker may be running from elsewhere, and the build must happen in the project directory — `opencode run` takes no flag that pins it, so the shell's `cd` is the pin. This is also the portable form: a client whose `opencode run` does carry a working-directory flag may substitute it, but the pin must happen somewhere, because a delegation that runs in the wrong directory builds the wrong project and reports it as success.
 - **Heartbeat while you wait.** `opencode run` is synchronous and can take many minutes. Call `kanban_heartbeat(note="delegated <NN> to opencode run, waiting")` while it runs, at least once an hour. Without it the dispatcher may reclaim the card mid-build and you lose the run.
 - **Wait for it, and be the one that sees it exit.** Do not background it, do not time it out and move on. The wait is allowed to block the turn — that is the correct behavior, not a problem to optimize. A simple blocking wait is fine; the alternative, ending the turn while the run is still in flight, is how a build finishes and nobody notices. The heartbeat is what keeps your claim on the card alive across that wait; without it the dispatcher reclaims the card and the run's exit code lands in a turn that no longer exists.
 - **Never fork a sibling session for the same feature.** A crash or a non-zero exit is a `--session` resume or a block, never a fresh `--title` — a failed session still holds the partial plan the next attempt would otherwise redo.
 
 ### B2. Read the result
 
-`opencode run` exits zero or non-zero. Both are information:
+`opencode run` exits zero or non-zero. Both are information, and neither is enough on its own — **the dispatcher checks exit code and output shape, every delegation, not just the first**:
 
-- **Exit zero** → the builder believes it finished. That is a claim, not proof. Go to B3.
-- **Exit non-zero** → the build failed, or the builder stopped on a question it could not answer. Read the output and sort it (B4's two-kind table): **bug** → the worker resumes the build session on `@selcy-debug` and fixes it, up to two rounds; **owed decision** → block. Either way, report what happened in the reply, not only in the card.
+- **Exit non-zero** → the build failed, or the builder stopped on a question it could not answer. A shell-level parse failure of the delegation command itself looks identical to a build failure from the exit code alone, which is exactly why the next check exists. Read the output and sort it (B4's two-kind table): **bug** → the worker resumes the build session on `@selcy-debug` and fixes it, up to two rounds; **owed decision** → block. Either way, report what happened in the reply, not only in the card.
+- **Exit zero, but the output is a usage block, an `Unrecognized flag` line, or any error text** → the delegation never ran. This is not a claim of done and not a build failure: the shell invoked something that refused the arguments, printed its usage, and exited zero anyway. Treat it as a **failed delegation, not a failed build** — fix the command form (the Prerequisites probe exists so this surface is found before the loop, but a version change or a different client can break it mid-run), re-probe it once, and only then re-delegate. Never report it as "build exited zero", because the one thing the exit code could not tell you is that no build happened at all.
+- **Exit zero, and the output is the delegation's own report** → the builder believes it finished. That is a claim, not proof. Go to B3.
 
 ### B2b. The fix loop, when the failure is a bug
 
 When the failure is a bug — the spec, a standards file, or the data model already says what correct is, and the code disagrees — the worker does not block. It resumes the build session on the debug skill:
 
 ```bash
-opencode run --dir <project-dir> --session <build-session-id> --auto "@selcy-debug"
+cd <project-dir> && opencode run --session <build-session-id> --auto "@selcy-debug"
 ```
 
 Same session, same prefix, same one-feature rule as B1. `@selcy-debug` reproduces the bug, narrows it to the smallest failing surface, fixes the root cause with the smallest change, and hands a regression test to `@selcy-test` — that is its contract, and the worker delegates to it rather than hand-rolling a fix prompt for the same reason B1 delegates rather than hand-rolling a build prompt.
@@ -518,7 +559,7 @@ Create a session named `feat-<NN>-<slug>-review`, on a **different model than th
 **Which model is the engineer's call, so ask.** Before the first review on a project, ask the engineer which model to use for review, and which for test. Record both answers in the `## Models` section of `context/progress-tracker.md` and in a card comment, and reuse them for every feature after that — the engineer should not have to answer twice. The tracker is the per-project source of truth: a card comment only reaches the one card that holds it, and the tick that picks up feature 08 has no reason to have seen feature 01's comment. If the engineer has not answered yet, **do not silently fall back to the builder model and call it a review**. Ask, and block the card until they answer. A same-model review is weaker, and the engineer decides whether to accept that, not the worker.
 
 ```bash
-opencode run --dir <project-dir> --title "feat-<NN>-<slug>-review" --model <review-model> --auto "@selcy-check review <NN>"
+cd <project-dir> && opencode run --title "feat-<NN>-<slug>-review" --model <review-model> --auto "@selcy-check review <NN>"
 ```
 
 Same prefix rule as B1: `@` here, `/selcy-check` if that is what the harness on the other end loads.
@@ -538,7 +579,7 @@ all drained, the worker spawns **one** review session for the whole wave, with
 `@selcy-check review` invoked once per feature inside it:
 
 ```bash
-opencode run --dir <project-dir> --title "feat-w<N>-review" --model <review-model> --auto \
+cd <project-dir> && opencode run --title "feat-w<N>-review" --model <review-model> --auto \
   "@selcy-check review 01" "@selcy-check review 02" ...
 ```
 
@@ -570,7 +611,7 @@ nothing to batch with.
 Create a session named `feat-<NN>-<slug>-test`, on the model the engineer named for test. The tester reads the spec and the code and writes the suite.
 
 ```bash
-opencode run --dir <project-dir> --title "feat-<NN>-<slug>-test" --model <test-model> --auto "@selcy-test <NN>"
+cd <project-dir> && opencode run --title "feat-<NN>-<slug>-test" --model <test-model> --auto "@selcy-test <NN>"
 ```
 
 Same prefix rule as B1: `@` here, `/selcy-test` if that is what the harness on the other end loads.
@@ -637,7 +678,7 @@ needs to look, in the order they need it:
 **A checklist item the builder addressed but did not prove is not addressed.** "The builder said it works" is a claim, and this skill's own rule is that green output is a claim, not proof. When the output leaves an item genuinely unproven — a state the spec names that nobody exercised, a surface nobody opened — delegate the proof instead of accepting the claim:
 
 ```bash
-opencode run --dir <project-dir> --title "feat-<NN>-<slug>-verify" --model <verify-model> --auto "@selcy-check verify <NN>"
+cd <project-dir> && opencode run --title "feat-<NN>-<slug>-verify" --model <verify-model> --auto "@selcy-check verify <NN>"
 ```
 
 Same prefix rule as B1: `@` here, `/selcy-check` if that is what the harness on the other end loads.
@@ -773,6 +814,8 @@ If the bundle itself was wrong, fix `context/`, run `@selcy-sync` to detect drif
 ## Portability
 
 Any Agent Skills client on macOS, Linux, Windows. `opencode` and `git` are the required CLIs. Shell snippets are POSIX reference; on Windows run them through the agent's cross platform shell. The delegation command is the only shell call that must work exactly; substitute the equivalent non-interactive invocation for your builder if it is not opencode.
+
+The delegation pins its working directory with `cd <project-dir> && …` because `opencode run` carries no working-directory flag on the builds this skill was written against — a client whose `opencode run` does carry one may substitute it, but the pin must happen, and the Prerequisites probe is where the chosen form is proven to run before the loop depends on it. A delegation form that parses and a delegation form that runs are two different claims; only the second is safe to build a loop on. The loop also assumes the project is a git repository — a project that is not one runs degraded, and the Prerequisites gate above is where that degradation is acknowledged rather than discovered mid-loop.
 
 The kanban half of this skill is Hermes-specific. On a client without kanban, run Phase A as a plain list and Phase B as a loop in a single long chat; the delegation and verification contract above is unchanged.
 

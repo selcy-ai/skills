@@ -94,10 +94,26 @@ When a feature card lands in `done`:
    Completed line. A tag left pointing at a docs commit, or a review file
    that was written but never committed, is a *gate mismatch* — the loop
    will happily build the next feature on top of it.
-2. Unsilence the chain: unblock the child cards whose dependency just
+2. **Compare the tracker's counts against the artifacts it names** — a claim
+   with a number in it is checkable, and a mismatch is the cheapest
+   discrepancy to catch. The tracker's Completed line and Session Notes will
+   say things like "two drift findings", "three blockers resolved", "one
+   shortcut installed". Open the artifact the number refers to and **count**:
+   `context/.reviews/<feature>.md` for review findings, `context/debt.md` for
+   shortcut and debt rows, `git tag -l 'feat-*'` for checkpoints, the spec's
+   `## Check When Done` for gate items. A tracker that says "two" over a file
+   holding three is the same class of mismatch as the missing tag: the record
+   and the thing it records have drifted apart, and the next chat reads the
+   record. A mismatch is a **question for the engineer, not an action for
+   ops** — ops never edits `context/` and never answers what the drift means;
+   it names the artifact, the tracker's count, the actual count, and routes
+   the question. The comparison itself never blocks the chain: the artifacts
+   were already verified in step 1, and a count that agrees is one more line
+   of confirmation, not a new gate.
+3. Unsilence the chain: unblock the child cards whose dependency just
    completed, or the board sits idle with everything `blocked` and one card
    `done`.
-3. Say state, not ETA: what phase the next feature is in, what is committed,
+4. Say state, not ETA: what phase the next feature is in, what is committed,
    what is in flight. A duration estimate expires; the state does not.
 
 ## The hallucinated commit
@@ -286,17 +302,31 @@ hides:
   review budget while suggesting a finding that was never actually fixed —
   traceable via `@selcy-implement`'s partial fix.
 
-Two consistent findings across real projects: the **build stage is the vast
-majority of the spend** (roughly 4-5x review and test combined), and **test
-sessions are chronically under-run relative to the contract** — a project
-with a review session per feature but a single test session total is skipping
-the test stage without saying so. Name both in the report; the engineer decides
-whether to accept the skip.
+Two things the aggregate has shown so far, and they are not the same kind of
+claim — keep them apart:
+
+- **Test sessions are chronically under-run relative to the contract** — a
+  project with a review session per feature but a single test session total is
+  skipping the test stage without saying so. This is a count you can verify on
+  the spot from the session list, and it holds across the projects run so far.
+  Name it in the report; the engineer decides whether to accept the skip.
+- **"The build stage is the vast majority of the spend (roughly 4-5x review
+  and test combined)" is a working hypothesis, not a finding.** It was written
+  from the first projects that ran this loop, and it is exactly the kind of
+  claim that survives by repetition instead of by evidence. Treat it as an
+  open question with a named way to disconfirm it: run this script, and if the
+  per-stage table shows build at or below review and test, the hypothesis is
+  wrong for that project and must not be quoted as a general truth. The
+  numbers must come from a real orchestrated run before they can be stated as
+  a finding — **"4-5x" is not a number you may cite without the table under
+  it**, and a loop that has not run yet has no aggregate to cite at all.
 
 Do not use the aggregate to justify dropping a verification stage. Review and
-test are a minority of the cost and they are the only stages that catch a
-builder that commits a half-feature; the aggregate shows the rework loops are
-the expensive part, not the verification.
+test are the only stages that catch a builder that commits a half-feature; the
+rework loops are the expensive part, not the verification. This holds whether
+build turns out to be 4-5x or 0.5x — a stage that catches half-features is
+cheap at any price, and the day the aggregate says otherwise is the day to
+re-check the aggregate, not the day to drop the stage.
 
 **Per-stage answers "is the loop paying for itself"; per-feature answers
 "which feature paid the most, and why".** The script takes a `--feature` flag
@@ -381,12 +411,24 @@ The direct path is an UPDATE on the board's own database:
 
 ```bash
 python3 - <<'EOF'
-import sqlite3
-db = sqlite3.connect('/root/.hermes/kanban/boards/<project>/kanban.db')
+import os, sqlite3
+db = sqlite3.connect(os.path.join(
+    os.environ.get("HERMES_KANBAN_ROOT",
+                   os.path.expanduser("~/.hermes/kanban")),
+    "boards", "<project>", "kanban.db"))
 db.execute("update tasks set status='ready' where id='<card-id>'")
 db.commit()
 EOF
 ```
+
+Resolve the board path from the environment or the user home, never from a
+hardcoded `/root/...` — the literal above only works when the loop runs as
+root on Linux, which excludes every macOS and Windows host and any
+non-root Linux user. `HERMES_KANBAN_ROOT` is checked first so a deployment
+that keeps the boards elsewhere can point at it; `os.path.expanduser` is the
+fallback, the same resolution `scripts/session-cost.py` already uses for the
+session database. Stop and say so when the resolved path does not exist — a
+board that moved is a fact, not a `sqlite3.OperationalError` to guess around.
 
 Use the heredoc form — an inline `python3 -c` is rejected by the security
 scan for nested executable bodies. The dispatcher claims a `ready` card on
@@ -404,3 +446,40 @@ detour.
   in the chat as an after-the-fact audit trail.
 - Never deletes a session it did not create.
 - Never marks a feature complete. It reads the tracker; the builder writes it.
+
+## Portability
+
+Any Agent Skills client on macOS, Linux, Windows. **`git` is required only
+when the project has a repository** — every `git` probe in this skill
+(`rev-parse`, `tag -l`, `log`, `status --porcelain`, the `git diff` of
+contract drift) presumes one, and a project running the loop **degraded, no
+git** (see the orchestrator's Prerequisites gate, where the engineer
+acknowledged that mode) has none of the artifacts those probes read. On such
+a project:
+
+- **Artifact verification degrades to existence checks**: `test -f` for each
+  claimed file, plus reading it, instead of `git rev-parse` / `git tag -l` —
+  a file that exists and holds the claimed content is the strongest evidence
+  the disk can give when there is no history to ask.
+- **The hallucinated-commit check** (look for the working tree sitting
+  uncommitted) has no `git status` to run: on a repo-less project the working
+  tree *is* the state, so a claimed "commit" cannot be verified at all —
+  report that plainly rather than guessing, because a builder's "committed"
+  claim on a project with no git is unfalsifiable from here, and the truth
+  lives in the resumed session.
+- **Contract-drift detection** compares the files directly (the diff of two
+  file states becomes a read of both), which is what `selcy-sync`'s non-git
+  fallback already does.
+- The **tracker-vs-artifact count comparison** never needed git — it compares
+  a number written in the tracker against files the numbers name, and that
+  works degraded or not.
+
+Say "running degraded, no git" in the report whenever this fallback is in
+effect, so an engineer reading a verification verdict always knows which
+instrument produced it. A skill that probes `git` unconditionally on a
+repo-less project does not degrade — it collapses, and the ops layer is
+supposed to be the layer that keeps reporting through anything.
+
+Other shell snippets are POSIX reference; use your agent's cross platform
+file and process tools. `hermes kanban` availability is a property of the
+profile running this skill, not of the OS.

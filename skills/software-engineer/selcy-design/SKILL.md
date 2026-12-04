@@ -74,6 +74,38 @@ otomatis murni — deteksi dulu, lalu engineer konfirmasi sekali per proyek**:
 | macOS | ada | tidak ada | **A — pen** (sama seperti Linux) |
 | macOS | — | — | stop: belum ada backend teruji. Minta engineer memilih. |
 
+Baris `stop:` di atas adalah gerbang, bukan saran: **saat tidak ada backend
+sama sekali, skill ini tidak punya hasil yang bisa dihasilkan**, dan
+melanjutkan dengan asumsi ("nanti pasangnya", "coba saja dulu") menghasilkan
+mockup yang ditulis tanpa instrument yang seharusnya menulisnya — sebuah
+artifak yang terlihat seperti output design tapi tidak melewati quality bar
+mana pun. Hentikan, sebutkan backend yang absen, dan biarkan engineer
+memasangnya. Jangan tulis `design/NN-*.md` sebagai pengganti:
+artifak yang lahir dari run yang tidak pernah menjalankan backend tetap
+dibaca downstream oleh `/selcy-implement` dan `/selcy-check` seolah-olah
+sah.
+
+**Mode `DECLINED` — engineer menolak pakai backend yang tersedia.** Backend
+terpasang dan terdeteksi, tetapi engineer memilih untuk tidak
+memakainya pada feature ini (mockup tidak diinginkan, atau sprint tidak
+menyediakan waktu design). Itu **keputusan engineer, dan boleh** — tetapi
+bukan mode diam. Saat `DECLINED`:
+
+- Tulis tetap `design/NN-<slug>.md`, dengan **judul yang menyatakan
+  penolakan**, bukan kosmetik: `DECLINED — design skipped, no frame to
+  compare against`. Satu paragraf yang menyebut siapa menolak, kapan, dan
+  alasan yang engineer berikan saat itu.
+- **Bagian referensi/quality bar kosong**, karena tidak ada artifak yang
+  dihasilkan — jangan diisi teks templatik yang menyiratkan gate pernah
+  jalan. Field kosong adalah laporan yang jujur; field yang diisi
+  dengan bahasa gate adalah klaim palsu bahwa render pernah dibandingkan.
+- **Lempar konsekuensinya ke laporan, bukan ke catatan kaki**:
+  `/selcy-implement` tetap membangun, dan `/selcy-check` review mode
+  **tidak punya frame referensi untuk diverifikasi** — verifikasi render
+  (H4) menjadi mustahil pada feature ini, dan itu wajib terlihat di
+  laporan review sebagai kelemahan yang dinamai, bukan sebagai celah
+  yang dilewati diam-diam.
+
 Lalu nilai backend-nya: `pen`, `open-design`, atau `open-design-windows`.
 Nilai `open-design` di Linux/Windows memilih backend C atau B sesuai OS —
 lihat kontrak masing-masing di bawah.
@@ -169,7 +201,11 @@ memetakan sumber-sumber ini ke pertanyaan desain konkret:
   aceternity, designmd-store, getdesign.md** — situs showcase, buka saat
   mencari ide
 
-Lokasi repo lokal: `/root/.hermes/profiles/selcy/cache/design-refs/<nama>`.
+Lokasi repo lokal: `~/.hermes/profiles/selcy/cache/design-refs/<nama>`
+(bawaan; atau `HERMES_DESIGN_REFS` bila profil menyimpannya di tempat lain —
+lihat "Dua dependensi yang tidak ada di repo ini" di bagian Portability:
+direktori itu diperiksa **sebelum Step 2**, dan tidak adanya dependensi yang
+diminta **menghentikan run**, bukan diturunkan diam-diam).
 Aturan pakai: **tiru pola, bukan copy hasil** — urutan blok, gerakan, ritme
 — dan tetap tunduk quality bar di atas. Setiap referensi yang dipanggil
 wajib dicatat di `design/NN-*.md` (sumber + pola yang diambil), agar
@@ -1091,25 +1127,49 @@ atau hak admin di Windows; Git Bash `ln -s` berjalan tanpa keduanya. Di
 Linux `ln -sfn` berjalan tanpa hak khusus. Shell snippets are POSIX
 reference, not literal scripts.
 
-**Dua dependensi yang tidak ada di repo ini.** Selain backend, ada dua
-hal yang diasumsikan ada di profil pelaksana (Hermes) dan **tidak
-terbawa saat skill ini dipasang di tempat lain**:
+**Dua dependensi yang tidak ada di repo ini — dan keduanya adalah
+gerbang, bukan catatan kaki.** Selain backend, ada dua hal yang
+diasumsikan ada di profil pelaksana (Hermes) dan **tidak terbawa saat
+skill ini dipasang di tempat lain**. Keduanya **diperiksa sebelum
+generate dimulai, bukan di akhir laporan**: run yang tidak memeriksa
+sudah menghabiskan puluhan frame sebelum mengetahui bahwa quality bar
+yang menulisnya tidak ada.
 
 1. **Profil antislop** — `antislop`, `antislop-ui`,
    `antislop-layoutmobile`, `antislop-copywriting`, `ui-ux-pro-max`
-   (Step 2 butir 2 dan 5). Tanpa profil ini, quality bar yang
-   dijalankan hanya yang tertulis di skill ini — kerangka paling
-   minimal, bukan yang dirancang. Saat memasang skill ini di profil
-   lain, katakan hal ini secara eksplisit; jangan biarkan pemasang
-   mengira quality bar utuh.
+   (Step 2 butir 2 dan 5). **Periksa keberadaan profil ini sebelum
+   Step 2.** Tanpa profil ini, quality bar yang dijalankan hanya yang
+   tertulis di skill ini — kerangka paling minimal, bukan yang
+   dirancang. Itu bukan mode terdegradasi yang didiamkan: **hentikan
+   dan katakan**, karena perbedaannya bukan kuantitas pemeriksaan
+   melainkan kelas hasil — profil minimal tidak akan menangkap kelas
+   pelanggaran yang dirancang untuk ditangkap, dan setiap frame yang
+   dihasilkannya terbaca seolah-olah lulus gate utuh. Saat memasang
+   skill ini di profil lain, katakan hal ini secara eksplisit; jangan
+   biarkan pemasang mengira quality bar utuh.
 2. **Repo referensi desain** — `references/design-inspiration.md`,
    `references/magicui-components/`, dan repo lokal lainnya
    (`awesome-design-md`, `animata`, `shadcn-ui`, dan kawan-kawan,
-   defaultnya di `/root/.hermes/profiles/selcy/cache/design-refs/`).
-   Repo lokal itu tidak dikirim bersama skill. Tanpa mereka, aturan
+   defaultnya di `~/.hermes/profiles/selcy/cache/design-refs/`, atau
+   `HERMES_DESIGN_REFS` bila profil menyimpannya di tempat lain).
+   Repo lokal itu tidak dikirim bersama skill. **Periksa direktori
+   itu bisa dibaca sebelum Step 2.** Tanpa mereka, aturan
    "minimal satu pola referensi" (reference gate, Step 2 butir 4)
-   tidak bisa dipenuhi — tidak ada yang bisa dideklarasikan.
+   tidak bisa dipenuhi — tidak ada yang bisa dideklarasikan, dan
+   reference gate menjadi gate yang tidak bisa menyala, bukan gate
+   yang dilewati: **hentikan dan katakan**, jangan generate tanpa
+   referensi lalu tulis di laporan bahwa gate "tidak berlaku".
 
-Mengabaikan keduanya membuat skill ini terlihat portabel padahal
-kualitasnya bergantung pada hal-hal yang tidak tercantum di sini.
+Mengabaikan kedua dependensi ini membuat skill ini terlihat portabel
+padahal kualitasnya bergantung pada hal-hal yang tidak tercantum di
+sini. Sebuah run yang melanjutkan tanpa profil antislop atau tanpa
+repo referensi menghasilkan artifak `design/NN-*.md` yang formatnya
+sama dengan artifak yang sah — dan itulah bahayanya: downstream
+(`/selcy-implement`, `/selcy-check`) tidak bisa membedakannya. Gate di
+sini memutuskan, bukan memberi tahu.
+
+**Bentuk pemeriksaan:** untuk tiap dependensi, sebut nama yang
+diperiksa, hasil yang diamati (ada/tidak ada, path yang dilihat), dan
+keputusan yang diambil. Pemeriksaan yang dilaporkan sebagai "asumsi
+tersedia" adalah pemeriksaan yang tidak terjadi.
 

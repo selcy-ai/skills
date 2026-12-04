@@ -102,6 +102,28 @@ After the survey, some fields will still be open. Ask them in **one batched pane
 - **The MVP boundary, if you are planning new work.** What is core versus what can wait. Only ask if the engineer wants a feature plan out of this audit; if they just want the bundle so they can maintain what exists, skip it.
 - **Decisions the code deliberately punted on.** A config value that is still the framework default, a TODO on a security check, a feature behind a flag. Show the engineer what you found and ask whether it is settled or still open.
 - **Anything two files disagree about.** If the Dockerfile says one thing and the README says another, that is not a fact you can read; it is a decision the engineer has to make. Present both and ask.
+- **Writers and readers that disagree about the same failure.** For any module
+  whose code you can read, ask: **do all the writers in this module and all its readers
+  agree about what failure looks like?** Same module, same failure, two meanings: one
+  function writes an error with `code: "E_VALIDATION"` and a one-sentence `message`,
+  another writes the raw exception, and every reader switches on something only the first
+  writer produced — or silently on nothing at all. `selcy-sdd`'s error-handling template
+  is the reference: the envelope it defines — the `ok` / `data` / `error` shape, the
+  machine-readable `code`, the human `message`, the `category` row, `retryable` — is the
+  contract the whole module is supposed to be writing and reading. A reader that branches
+  on a field not in that envelope, and a writer that omits one it requires, are the same
+  disagreement either way. Compare it against the module's actual API — the route
+  handlers, the client calls, the CLI's exit codes — and where the code and the envelope
+  cannot be reconciled, present the two sides and let the engineer decide which one is
+  the truth. Do not fix it: an audit that edits code stops being an audit.
+- **Writers and readers that disagree about the same location.** The sibling question,
+  and the one that produces the silent two-data-file bug: **when a writer resolves a
+  path, does every reader resolve the same path?** A writer stores a data file resolved
+  against its own working directory; a reader in another directory resolves the
+  same name against *its* working directory — two files with one name, and neither code
+  path errors, because each half works on its own. Look for any path the module writes and
+  any other module reads, and ask whether both halves agree about the base it resolves
+  against, not just the filename.
 
 Every question is a decision panel with options and one marked `(recommended)`, the same as `/selcy-sdd`. Never a neutral menu, never a free field when concrete options exist.
 

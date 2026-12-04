@@ -22,17 +22,29 @@
 
 ## Design Reference
 
-<DESIGN_REFERENCE_BLOCK_OR_NONE — for a feature with UI: the path to the
-validated prototype — `design/NN-<slug>.md` + `design/<project>-ref.html`
-from `/selcy-design`, or `design/<project>.pen` / PNG when the project's
-`design backend:` line names pen.dev — plus the one-line
-note "build to this frame". For a feature with no UI: write `None.` A builder
-that cannot find this section redesigns the screen from taste; a reviewer
-that cannot find it has nothing to compare the render against.>
+<CONDITIONAL SECTION — print this section ONLY on a design-first project.
+When state records build-direct, omit the heading and the block entirely;
+do not print the heading with `None.` underneath, because every downstream
+reader (`/selcy-design` Step 0, `/selcy-check` review, orchestrator
+scheduling) tests for the section's presence and a `None.` body still
+passes that test. On a design-first project, for a feature with UI: the
+path to the validated prototype — `design/NN-<slug>.md` +
+`design/<project>-ref.html` from `/selcy-design`, or `design/<project>.pen`
+/ PNG when the project's `design backend:` line names pen.dev — plus the
+one-line note "build to this frame". On a design-first project, for a
+feature with no UI: write `None.` A builder that cannot find this section
+redesigns the screen from taste; a reviewer that cannot find it has
+nothing to compare the render against.>
 
 ## Check When Done
 
 <CHECK_BULLETS>
+
+Every item in this list is a command someone will run from a terminal against the
+running feature, not a sentence about the code. Write each item so the engineer running
+`/selcy-check verify` can execute it and copy back what it printed. An item with no
+command — "the code is clean", "validation is correct" — is not a check; it is an
+opinion that cannot fail, and a verify that cannot fail it has done nothing.
 
 ## Commit and Push
 
@@ -51,6 +63,8 @@ The order is fixed:
 6. Push to the chosen branch. Never force push.
 
 If any step fails, stop and fix it before committing. A red test or a failed check is a stop condition, not a thing to commit around.
+
+**A deliberate red test is a report, not a repair.** A suite sometimes carries a test that is red on purpose — written failing to record a known bug, a missing behavior, or a decision not yet made. When step 2 meets one, "make the suite green" is the wrong move: the red is the record, and deleting the test or forcing it past the failure destroys it. Stop, name the red test and what it records in `progress-tracker.md` under Open Questions, and route it — `/selcy-debt` for a pre-existing bug, `/selcy-grill` for a decision still owed. The green-suite requirement is not satisfied by removing the report; it is satisfied when the report is handled, or when the engineer accepts it as open. Green tests never close a feature on their own, and one deliberately red test never blocks one alone either — but it must be named and owned before the commit, never silently greened over.
 
 ## Progress Tracker
 

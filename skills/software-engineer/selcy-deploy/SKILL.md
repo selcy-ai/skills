@@ -80,6 +80,10 @@ The frontend/backend split is the same pattern this whole skill serves: static f
 
 Behind each fact above is one rule: **the environment the code runs in is part of the build, not part of the machine.** Env vars, domains, and origins are configuration that must be stated at build/deploy time. Anything left implicit will, on the next deploy or the next developer's machine, be wrong.
 
+### A stack this knowledge base does not cover
+
+Everything above is paid-for experience with Dokploy, Cloudflare, and Supabase. When the deploy target is something else — Render, Fly, Railway, a raw VPS, a PaaS not on this list — the specific facts do not transfer, and the failure mode for guessing anyway is exactly the registry-auth class above: the step that looks identical is where the credential differs. **The source of truth is the deploy target's own documentation, and it must be named, not bypassed.** Read the platform's deploy and env-var docs as the first act of the preflight, cite them in the report whenever a fact came from them, and fold the platform's earned facts back into this knowledge base once they are paid for, so the next deploy on that stack starts from them instead of from the previous project's failure modes. The preflight sequence below is stack-independent; the facts that fill it in are not, and a preflight answered from this skill's examples on a stack it never ran is a preflight that checks the wrong things with confidence.
+
 ### PaaS (Dokploy/Coolify) — image pull needs registry auth, not git auth
 
 A PaaS "Deploy from GitHub repo" button authenticates the **git clone** only (OAuth or GitHub App). The build container it spawns then runs `docker compose pull` with a fresh, unauthenticated Docker daemon — a completely separate credential. The failure looks like this in the deploy log:
@@ -275,7 +279,19 @@ single point of failure it was meant to prevent.
 
 Follow this sequence. Report each check as pass/fail with what was actually observed.
 
-1. **Read the deploy target.** `context/architecture-context.md` names it; if it does not, stop and say so — that is a bundle gap, not a deploy guess.
+**A check that does not apply is still a result, and it carries a reason.** Several
+of these checks are conditional — no custom domain, no migration, no secure-context
+feature — and a bare `N/A` or `pass by absence` erases the very condition that made
+it true. The next deploy cannot tell whether that condition still holds, so it
+inherits a green check it cannot re-derive. Every not-applicable verdict comes with
+**one line naming the condition**: "no custom domain in play", "the deploy carries
+no migration", "target is local only". Rollback condition 10 above already shows the
+shape — *"If the deploy carries no migration, this item is pass by absence"* is a
+not-applicable verdict whose condition is named in the same breath — and every
+check in this list follows it. A check marked not applicable with no reason is a
+claim that nothing was overlooked, written in a form that cannot be checked.
+
+1. **Read the deploy target.** `context/architecture-context.md` names it; if it does not, stop and say so — that is a bundle gap, not a deploy guess. **Name the reverse case instead of going silent on it: local-only.** When `/selcy-sdd`'s state (Stage 5c) records `Repository mode: local only`, and each spec's `## Commit and Push` therefore says `local-only` explicitly, there is no deploy target to read and no deploy to prepare — the env table, the domain registration, the secrets inventory all reduce to "runs on the engineer's machine". Say that in one line and stop. Do not run the eight checks against a target that does not exist: they will report a wall of pass-by-absence verdicts that look like diligence and are eight unanswered questions. Local-only is a first-class mode in this bundle, not a gap, and the honest preflight on a local-only project is the one line that says so.
 2. **Env table check.** Every `VITE_*` / env var the code reads must have a named value for the target environment (local, staging, production). Any var with no value for the target → fail, list it.
 3. **Build with the target env, explicitly.** Build once with the exact env the deployed bundle will use — no `.env.local` inheritance. If the build output differs from a default local build, say so: that difference is the thing that would have broken in CI.
 4. **CORS origin audit.** For every backend the app calls (Supabase Edge Functions, API routes), confirm the allowed origins include every domain that will serve the app, including the new one if a domain was added. Missing origin → fail.
@@ -284,7 +300,11 @@ Follow this sequence. Report each check as pass/fail with what was actually obse
 7. **Secret inventory.** For Supabase: `ALLOWED_ORIGINS` and any function secrets. For Cloudflare: Pages vars, Worker bindings. For Dokploy: the application's env vars (read MCP-side as `[REDACTED]` — confirm their names, and confirm in the deployment log that the container received them). List them; a missing secret is the most common post-deploy breakage.
 8. **Path env vars must resolve inside the container.** Any env var the app uses as a filesystem path (database file, upload dir, cache dir) must be an **absolute path that exists and is writable by the container user**, and must land inside a mounted volume if the data must survive a redeploy. A relative path like `./data/app.sqlite` resolves against the container's working directory, which for a non-root image (`USER node`, `/app`) is typically not writable and not the volume — the app fails to open its database on every start and the container **restart-loops** (`status: restarting` / `unhealthy`) with no useful log line. Check each path env var against the volume mounts and the image's `USER`/`WORKDIR` before declaring the deploy healthy; a container that restart-loops right after a successful build is almost always this, not a build problem.
 
+   **The writer/reader half of the same check.** Absolute-at-rest is not agreed-at-read: every path has a writer and a reader, and a preflight that checks only the env var checks only the reader's half. For each data path, confirm **the code that writes it and the code that reads it resolve the same absolute location** — a writer that stores a relative `data/app.sqlite` resolved against its own working directory and a reader that resolves the same name against a different one produce two files with one name, and neither errors, because each half is correct on its own. The container passes this preflight and the app still silently reads a database it never wrote. When the two halves disagree, name the write site and the read site in the report: the fix is to make them share one base, not to pin the env var harder.
+
 Any fail → stop. Report the failure and the fix from the knowledge base above. Do not deploy around a failed preflight; the preflight exists because each check maps to a real, expensive failure.
+
+**A fail that stops a deploy is a finding, and findings go in the ledger.** A preflight failure found under deadline pressure evaporates the moment the deploy ships past it — the next chat never learns the seed data violated the money invariant, because the report that named it lived and died in this chat. Each failed check becomes a row in `context/debt.md`, in the exact shape `/selcy-debt` owns: `### BUG-<n> — <one line symptom>` with `status: open`, `owner:` the feature whose scope the fix falls inside (`foundation` when it is cross-cutting, `unowned` when it is yours to triage), `found-while: deploy preflight`, the `surface`, the `evidence` — what the preflight actually observed, quoted, because the ledger's rule is evidence-or-it-does-not-go-in — the `impact`, the `fix scope`, and `recorded: <date>`. Never write the fix into the row: the row names the finding, the fix is built separately, and a row that carries the fix is a row nobody has to build. Search the ledger for the symptom first — a fail whose cause is already owed gets no second row. A stopped deploy with no ledger row is a stop the next chat cannot see, which is indistinguishable from a deploy that was never stopped.
 
 ## Verify before attributing a cause
 
@@ -322,6 +342,10 @@ outage with no new information.
 ## Artifact
 
 Write the runbook to `docs/DEPLOY.md` (or append to the project's existing runbook): the stack, the env table per environment, the secrets inventory, the domain registration state, and the preflight results with dates. This is the handoff document — a client receiving the project should be able to re-run the deploy from it without asking you anything.
+
+**Name the artifact the client actually receives.** A runbook is a file; a handoff is a thing that travels. Say its **form** — a `deploy/` folder at the project root holding the runbook plus the env templates and platform config it references, zipped when the client takes the project as an archive — and say **how it reaches them**: committed to the handover branch, attached to the handoff ticket, or placed wherever the project already puts deliverables. A runbook that sits at `docs/DEPLOY.md` on your own branch is a runbook the client never received, and a handoff that was never received reads as a deploy that was never documented. Carry a **version note** on it: the tag or commit and the date it was written against. The env table is the one part of this bundle guaranteed to drift, and a runbook with no version is read as current forever.
+
+**The secrets inventory names secrets; it never carries values.** Values live on the hosting dashboard — in the artifact, each secret is a name plus where to set it. A handoff folder or zip that contains a value has carried it out of the project's control, and an archive is the file most likely to be forwarded.
 
 Cross-reference `context/architecture-context.md` when its env var table changes; `/selcy-sync` catches the specs that go stale when you edit it.
 

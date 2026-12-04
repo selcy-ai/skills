@@ -19,7 +19,7 @@ Does not write application code. Does not update the context files (`/selcy-sync
 - Acts without asking when `test-preferences.json` exists, the tool is installed, and uncommitted source files exist: straight to writing.
 - Always asks one thing every run, even with prefs: run the suite after writing, or hand back manual instructions. Per run choice, never saved.
 - Otherwise asks only when: no `test-preferences.json` (framework, and E2E addon only if pages or flows changed); a chosen tool is not installed (confirm first); no scope window at all — neither uncommitted changes nor a committed range (Step 2); more than 15 files.
-- No scope question. Git defines the scope: uncommitted changes when there are any, else the feature's committed range.
+- No scope question. Git defines the scope: uncommitted changes when there are any, else the feature's committed range — and on a project with no git, Window 3's filesystem scope, never a question.
 
 ## Artifact ownership
 
@@ -69,6 +69,8 @@ stops at "no uncommitted changes" is a tester that never runs in a loop
 where the builder commits — and a test stage that never runs is a feature
 that ships on the builder's word alone.
 
+**Window 3 — no git at all.** A project that was never `git init`-ed (a greenfield seeded with `Hosting: local only` and no repo, a scratch build, a spike) has neither uncommitted changes nor a committed range, because there is no git to define either. `git status` failing is not the skill ending and not an empty scope — it is the signal for this window. **The scope is every file the feature created or modified since it went In Progress, taken from the filesystem instead of the index**: read `context/progress-tracker.md` for the feature's start point, then take the files the spec's `## Implementation` names plus every file under the project's source directories newer than that start point (mtime, compared against the tracker's In Progress timestamp — brittle, so cross-check against `## Named services and surfaces`). **Say which window you used and why**, and why the window is weaker: a filesystem window cannot see a file the feature edited and then reverted, and it cannot see a file the feature touched that the spec does not name, so the suite's scope is the spec's claim about itself, not the repo's record. That limitation belongs in the report, because a suite scoped from the spec will confidently skip anything the spec forgot to mention — and on a project with no git there is no second source to catch the omission.
+
 More than 15 files → ask whether to scope to the feature's own area (recommended) or take the whole set.
 
 ### Step 3: Classify and pick a strategy per file
@@ -110,13 +112,127 @@ A PWA service worker intercepts fetches issued by the page, and **requests handl
 
 **Rule: any spec that stubs a backend or CDN via `page.route` must disable the SW for that spec with `test.use({ serviceWorkers: 'block' })`.** PWA behavior itself is tested separately in the specs that actually exercise offline caching. This is not a workaround — the SW precache is the correct production behavior; the *test* is what has to opt out.
 
+## Quality: TDD and seams
+
+A suite is only as good as the discipline behind it. Five rules decide whether the tests
+you wrote are evidence or allocation.
+
+### RED, then GREEN — mandatory
+
+Write the failing test first, run it, **see it fail for the reason you predicted**, then
+write the code that makes it pass, and watch it go **RED** → **GREEN** in that order. Not
+for the ceremony: a test written after the implementation cannot tell you the
+implementation is wrong, only that it is what it is.
+A test that has never been red has never tested anything — it is a post hoc description
+with an assert statement. Reading the failure matters as much as seeing it: if the test
+fails for a *different* reason than the behavior you meant to specify, the test specifies
+something you did not intend, and the code you are about to write will pass it for the
+wrong reason.
+
+The one exception is a regression test for a bug already found — there the bug is the red,
+and the test is written against code that demonstrably has it. Everywhere else: red first,
+always.
+
+### Three anti-patterns that produce passing, worthless suites
+
+- **Implementation-coupled tests.** The test reaches into internals the behavior does not
+  depend on — a private function, a specific call order, a mock's invocation count — and
+  the suite goes red on every refactor that changes *how* the code works while nothing a
+  user observes changed. Signature: the test fails on a change no caller would notice. Fix:
+  test through the public surface, assert on what a caller observes, delete the assertions
+  about mechanism. A mock that must be recounted on every edit is a mock testing the wrong
+  thing.
+- **Tautological tests.** The test asserts what the code just did, so it cannot fail by
+  construction: the same expression on both sides of the assertion, or the test sets up
+  state, calls the code, then asserts the state is what it set. Signature: no input exists
+  for which the test could fail. Fix: vary the input — a boundary, a negative, an empty —
+  and write the expected value by hand, never by copying it from the code under test. If
+  you cannot predict the expected value without running the code, the behavior is not
+  specified yet, and that is a spec question (`/selcy-sdd`), not a test.
+- **Horizontal slicing.** The feature is cut by layer instead of by behavior — a suite for
+  the model, one for the view, one for the controller, none exercising the behavior the
+  feature actually promised — so every layer is green and the feature is broken. Signature:
+  all suites green, the bug still ships. Fix: name the behavior first (the spec's `## Goal`
+  and `## Check When Done` already did) and test at least one slice top to bottom through
+  it; layer suites belong around behaviors, not instead of them.
+
+### Refactoring is not part of this loop
+
+Refactor in its own pass, never while the feature is being built. Mixed together, the
+build changes behavior and structure at the same time, so a red test cannot say whether
+the behavior broke or the structure moved — the failure has two possible causes and
+neither is named. Build the behavior, let the suite prove it, then decide separately
+whether the structure deserves a change. A refactor this skill noticed while writing tests
+is a `/selcy-debt` row, not a detour.
+
+### Test at pre-agreed seams — never at an invented one
+
+A seam is a boundary the project agreed to specify and test at: an API contract, a
+module's public surface, a CLI's flags. **Test only at seams the project agreed to**, and
+when a new seam is needed, agree on it out loud before writing the test against it, and
+say so in the report so the engineer can confirm or redirect. A test at a seam nobody
+confirmed does not test behavior; it freezes whatever the code happened to do at a
+boundary nobody promised to hold, and it goes red the moment that boundary moves
+legitimately. When the seam was never agreed, the test is a **finding** — the suite grew
+without a contract — not a test to keep.
+
+### The money gate — mechanical, never optional
+
+Before the suite is called done, check every money field the feature touches against the
+project's invariants (`architecture-context.md` `## Invariants`, a spec's numbered
+invariant). This is not a test you hope the engineer thought to write: **for each money
+field, mechanically verify the type and the threshold the invariant names.**
+
+- **Type.** An invariant that says money is a number is violated by `amount: "25000"` —
+  a string that quacks numeric, serializes identically in JSON, and silently passes any
+  test that asserts on the printed value. The violation is invisible until two amounts
+  concatenate instead of adding. Assert on the type at the boundary, not at the print.
+- **Threshold.** An invariant that names a ceiling (max per transaction, per day, per
+  account) needs an explicit over-limit assertion, because the happy path never exercises
+  it and no integration test stumbles onto it.
+
+A money field with no invariant to check against is an **owed decision**, not a testing
+gap: say so and route it to `/selcy-grill` rather than inventing a clamp. This gate exists
+because the failure mode is not "a test is missing" — it is *the suite is green and the
+invariant is violated at the same time*: the string amounts add without error, and the
+threshold was never a boundary the code knew about.
+
+### Isolation leaks — and the placebo gate
+
+Three leak classes, and all three produce a suite that **passes while testing nothing**:
+
+- **Process.** The suite depends on external state — a background daemon, an env var
+  another test left set, a port another suite bound. Parallel runs flip green to red at
+  random. Fix: each test owns its process state and restores it, or the suite declares
+  itself order-dependent loudly.
+- **Network.** The suite calls a real endpoint no test stubbed — a health check, a
+  telemetry ping, a font fetch. Green locally; on a sterile CI it fails, or worse,
+  silently succeeds because a real service answered. Fix: block the network in the
+  runner, or stub at the seam the app actually calls (the two E2E leaks above are the
+  browser-specific versions of this).
+- **Filesystem.** The suite depends on the machine's layout — an absolute path, a file a
+  previous run left behind, a directory the test never created. Green once, red on rerun,
+  green on a colleague's machine. Fix: every test creates and cleans its own tree under a
+  temp directory it made.
+
+**The placebo gate is worse than no gate.** An isolation mechanism that asserts a
+property the code does not actually have changes nothing at runtime, fails to fail when
+the leak returns, and reads as proof the concern was handled. The shape, from a real
+greenfield run: a global queue function installed so test runs would serialize, reviewed
+as a real gate, whose body was an identity wrapper — every test that "relied" on it was
+testing a no-op that never serialized anything. When you write an isolation mechanism, or
+inherit one, **probe it**: break the property it guarantees (run two suites concurrently
+that race the same resource, delete the file the test expects, unset the env var) and
+confirm the test goes red. A gate that cannot be made to fail is not a gate — delete it,
+and say why in the report, because a removed placebo is a found bug, not a lost test.
+
 ## What this skill never does
 
 - Never fixes application code. A red test is a report, not a repair.
 - Never writes a test that asserts scaffolding or placeholder behavior.
 - Never rewrites `testing-standards.md` to match what it happened to write.
-- Never asks a scope question; git decides — uncommitted changes, else the feature's committed range.
+- Never asks a scope question; the scope comes from the repo — uncommitted changes, else the feature's committed range — or, on a project with no git, from Window 3's filesystem scope.
 
 ## Portability
 
-Any Agent Skills client on macOS, Linux, Windows. `git` is the only required CLI, identical everywhere. Other shell snippets are POSIX reference, not literal scripts: use your agent's cross platform file tools and apply branching logic yourself. No interactive picker → ask any multiple choice question as plain text with the same options.
+Any Agent Skills client on macOS, Linux, Windows. `git` is the only required CLI, identical everywhere — **where the project has it**. A project with no repository gets Window 3, the filesystem scope (Step 2), which is a real mode with a named weakness, not an error and not a silently widened net. Other shell snippets are POSIX reference, not literal scripts: use your agent's cross platform file tools and apply branching logic yourself. No interactive picker → ask any multiple choice question as plain text with the same options.

@@ -63,6 +63,33 @@ divides them (an API state read, an anonymous probe, a `get_deployment` log)
 before writing the explanation. An explanation you cannot show the evidence
 for is a guess, and the user reads it as one.
 
+**A probe for deterministic code, not just external state.** The probes above
+all read the world outside the process — an API's state, an anonymous request,
+a deploy log. Most bugs are not out there. A pure-logic bug — a wrong branch
+taken, a value computed once and cached stale, an error swallowed and replaced
+with a default — reproduces inside the function, and the probe that divides
+its candidate causes is a tiny harness around the code itself, with nothing
+else running:
+
+```
+# Hypothesis: disk-read failure surfaces as a silent default, not an error.
+try:
+    store.load("missing-key")
+except Exception as e:          # probe: what does the failing path actually raise?
+    print("RAISED", type(e).__name__, e.code)
+else:
+    print("NO RAISE — a default was returned silently")
+```
+
+The probe answers one question and prints the answer: does the failing path
+raise, and if so what code does it carry. Name the property you are testing
+before you run it, and print the evidence for that property alone —
+`type(e).__name__`, `e.code`, the returned sentinel — never a dump of
+everything the function touched. `e.code` is the load-bearing detail: a
+code-carrying exception and a bare one are two different hypotheses about the
+same crash, and the probe is what separates them. Run the probe on the exact
+input from Step 0, not a sanitized stand-in that never triggered the bug.
+
 ### Step 4: Fix the root cause
 
 The smallest change that removes the cause. Not the symptom: if the cause is a missing validation, the fix adds the validation, it does not catch the resulting error downstream.
@@ -78,6 +105,33 @@ The bug no longer reproduces under the exact steps from Step 0, and the feature'
 Recommend `/selcy-test` for a regression test that would catch this bug if it returns. Or write a failing test that reproduces the bug, confirm it fails before the fix and passes after, and hand it to the engineer.
 
 The regression test is the point. A bug fixed without one is a bug that can come back unnoticed.
+
+**Write the investigation down — a rejected hypothesis is an asset, not
+litter.** Every hypothesis this skill formed, confirmed or rejected, goes in
+`context/debug-log.md` at the end of the run, one bug per entry: the symptom
+from Step 0, each hypothesis and the probe that settled it, the root cause as
+proven, and the fix as applied. The value is not the fix — the fix is already
+in the diff — the value is the **rejected** hypotheses, because they are the
+next investigator's saved time. A bug that resurfaces six months later gets
+investigated from scratch by a chat that repeats the same three probes this
+run already ruled out, unless those probes were written down somewhere the
+next chat looks. `context/debug-log.md` is that place: it does not exist until
+this skill writes it, so write it on first use, and append on every later
+one. The tracker's `## Context Bundle State` section lists it as a
+will-exist-when-used file, so downstream skills know to look for it — the
+same treatment `/selcy-debt`'s ledger and `/selcy-check`'s review directory
+already get.
+
+**The regression test must name the bug's origin.** A test that proves the
+behavior also has to say where the bug came from, or it cannot be traced back
+to the investigation that produced it: name the skill and the finding in the
+test — `/selcy-check` review on `feat-03` finding 2, `/selcy-debug` on the
+Step 0 symptom "seed data violates Invariant 1", a `/selcy-audit` gap line.
+A regression test with no origin is an orphan when it goes red: the engineer
+who sees it fail knows the behavior broke, but not which report, which review,
+or which bug report it was guarding, so `git blame` dead-ends at the test file
+and the investigation that justified the test is lost. The origin belongs in
+the test's name or its leading comment, where the next reader actually looks.
 
 Read `references/paas-deploy-lookalikes.md` when the bug is a PaaS deploy
 failure — five causes share the same two or three failure strings, and that

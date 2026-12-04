@@ -108,6 +108,47 @@ def main():
 
     con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
     try:
+        # The session schema carries a version number in its table name
+        # (session_v2 at time of writing) and is mid-migration across
+        # opencode releases. Querying session_v2 blindly fails with a
+        # table-not-found error on any older or newer schema, which reads
+        # as "no data" instead of "unrecognized schema" — so probe the
+        # shape first and name what we found instead of guessing at it.
+        tables = {
+            row[0]
+            for row in con.execute(
+                "select name from sqlite_master where type='table'"
+            ).fetchall()
+        }
+        SESSION_TABLE = "session_v2"
+        if SESSION_TABLE not in tables:
+            known = ", ".join(sorted(tables)) or "(no tables)"
+            sys.exit(
+                f"unrecognized session schema in {DB}: no {SESSION_TABLE} table "
+                f"(found {known}). The session schema carries a version number "
+                "and this script was written against session_v2; the table has "
+                "moved on, so the grouping keys below cannot be derived from "
+                "column names alone. Update the query to the current schema "
+                "before trusting any spend attribution — a silent read of the "
+                "wrong table shape would attribute cost to stages that do not "
+                "exist."
+            )
+        # Column presence is the second half of the guard: a table named
+        # session_v2 that lacks a column the grouping reads is a schema
+        # this script does not recognize either.
+        cols = {row[1] for row in con.execute("pragma table_info(session_v2)")}
+        missing = {
+            "title", "directory", "tokens_input", "tokens_output",
+            "tokens_reasoning", "tokens_cache_read",
+        } - cols
+        if missing:
+            sys.exit(
+                f"unrecognized session schema in {DB}: session_v2 is missing "
+                f"column(s) {', '.join(sorted(missing))}. The query and the "
+                "stage grouping below read those columns, so the totals would "
+                "silently undercount or misattribute. Update the script to the "
+                "current schema before trusting any spend attribution."
+            )
         rows = con.execute(
             """
             select coalesce(directory, path), title,
