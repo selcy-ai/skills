@@ -34,6 +34,26 @@ Pin it down precisely, before touching code:
 - **Expected**: what the spec, a standards file, or the feature's `Check When Done` says should happen. Name the source. If no source names the expected behavior, that is an owed decision and the bug is partly a spec gap; say so.
 - **Reproducible**: the exact steps that trigger it, every time or intermittently.
 
+**Read what the loop already knows about this symptom before forming a
+hypothesis.** Two files, both optional, both read before Step 1 — because a
+hypothesis formed against a symptom the loop already investigated repeats
+probes a prior run settled:
+
+- **`context/.reviews/<feature>.md`** — a review round may already have
+  named this bug, and possibly a hypothesis. The review file is the only
+  place a found-but-uninvestigated bug sits; if one matches the symptom,
+  the review is this run's starting point, not a file rediscovered after
+  the hypotheses were formed.
+- **`context/debug-log.md`** — a prior investigation of the same symptom
+  already rejected some hypotheses. Those are **rejected**, not unknown:
+  re-probing one is a repeat, and the log's value is the time it saves.
+
+Neither file existing is a fact, not a step skipped: say in the report
+that the symptom is new to the loop, which is itself useful — it tells the
+engineer this bug has no history. A debug run that forms hypotheses without
+checking either file is the same class as a review that skips the ledger
+above it: both writers work without the record the loop already holds.
+
 ### Step 1: Reproduce
 
 Reproduce it on demand before anything else. If you cannot, do not guess at a fix. Ask for the missing detail, or set up the conditions the report describes.

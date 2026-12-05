@@ -74,7 +74,7 @@ Dispatch sub-agents for the heavy reading. A large codebase is more than one con
 
 Write the same files `/selcy-sdd` writes, in the same shape, so downstream skills need no adaptation:
 
-- `AGENTS.md` at the **project root** — the read order. Last, because it points at the others. Root, not `context/`, because that is where agents auto-load it from.
+- `AGENTS.md` at the **project root** — the read order. Last, because it points at the others. Root, not `context/`, because that is where agents auto-load it from. Its read order is the sdd one with no omissions: every file this audit wrote gets a numbered line, plus **`context/debt.md` as the last numbered entry** — a brownfield project already has its bugs before the first feature, so the read order names the file that owns them. The three files the loop writes later (`debt.md`, `.reviews/`, `debug-log.md`) are named in the same paragraph sdd's `AGENTS.md` names them: they do not exist until the loop first needs them, and all three are listed ahead of time in the tracker's `## Context Bundle State`. An audit that writes an `AGENTS.md` naming only the files it wrote has produced a read order that silently drops a file the loop will eventually write.
 - `context/architecture-context.md` — stack table from the manifest, system boundaries from the service topology, storage model, auth model, invariants, and the env var table from `.env.example` or the compose file.
 - `context/data-model.md` — from the schema and migrations. Entities, fields, indexes, relations, and the migration rule the repo actually follows (which migrations exist, whether they are forward only).
 - `context/architecture-standards.md` — module boundaries from the real folder structure, dependency direction from the real imports, split triggers inferred from how the code is actually divided.
@@ -85,7 +85,7 @@ Write the same files `/selcy-sdd` writes, in the same shape, so downstream skill
 - `context/code-standards.md` — type strictness from `tsconfig` or the equivalent, the folder contract from the real tree, and the git workflow from the commit history.
 - `context/ai-workflow-rules.md` — the workflow the repo actually supports, and what a builder working in it should assume.
 - `context/product-context.md` and `context/project-overview.md` — the why and the what, from the README, the routes, and the features the code actually implements. These are the two files most likely to need an engineer's input, because product intent is the one thing code expresses badly. See Step 3.
-- `context/progress-tracker.md` — written fresh, with current phase `Audit complete, build not started`, and a Next Up built from what the repo shows is unfinished: TODOs, `FIXME`s, half wired features, and tests that are missing for anything touching money, auth, or permissions.
+- `context/progress-tracker.md` — written fresh, with current phase `Audit complete, build not started`, and a Next Up built from what the repo shows is unfinished: TODOs, `FIXME`s, half wired features, and tests that are missing for anything touching money, auth, or permissions. Carries a `## Context Bundle State` section (below) with one line per file this audit wrote, plus the three files the loop has not needed yet — because a brownfield bundle with no manifest is a bundle whose next chat does not know what `debt.md`, `.reviews/`, and `debug-log.md` are or when they will appear, and those are precisely the files a brownfield project needs first (it already has its bugs). **A bundle whose tracker has no manifest sends every later chat in blind**, and on a brownfield project the audit is the only skill that writes the bundle.
 
 Rules that apply to every file:
 
@@ -138,7 +138,7 @@ Do **not** ask:
 
 In plain language, in this order:
 
-1. **What the bundle now says**, one line per file.
+1. **What the bundle now says**, one line per file. The report and the bundle must agree on the count: run the tracker's `## Context Bundle State` through `/selcy-sync`'s entry verification (every `— exists —` entry is a file on disk) as the last step, and note in the report that the manifest was verified — because an audit that reports files written without checking the manifest that lists them is the same shape A3 closed for `/selcy-sdd`. An audit whose own manifest entry lies is worse than no manifest: the next chat trusts it.
 2. **The gaps**, every field written as `not evident from the repo`, with the file and line you checked. This is the most useful part of the report: it is the map of what the engineer knows and the code does not.
 3. **The findings**, things the audit surfaced that are not gaps in the bundle but problems in the code: a security check that is missing, a test level that is absent, an inconsistency between two files, a migration story that does not exist. Each one is a candidate for `/selcy-debt`.
 4. **The exact next step.** Usually: open a new chat, run `/selcy-implement` on the first feature under Next Up, or `/selcy-debt` to record the findings before they get lost.

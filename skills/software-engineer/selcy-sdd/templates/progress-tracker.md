@@ -67,6 +67,7 @@ _`context/feature-specs/` — ada — `/selcy-sdd`_
 _`context/debt.md` — akan muncul saat dipakai — `/selcy-debt`_
 _`context/.reviews/` — akan muncul saat dipakai — `/selcy-check review`_
 _`context/debug-log.md` — akan muncul saat dipakai — `/selcy-debug`_
+_`docs/prd.md` — ada — engineer (input sdd, bukan bagian bundle — status: arsip)_
 
 Satu baris per file bundle: nama file, status, penulis. Ditulis oleh
 `/selcy-sdd` saat seeding dengan semua file yang baru ditulisnya, **plus**
@@ -75,4 +76,11 @@ tiga entri yang belum ada dan terbuka mengakuinya: `context/debt.md` (oleh
 `context/debug-log.md` (oleh `/selcy-debug`). File
 bundle yang ada di disk tetapi tidak terdaftar di sini adalah sinyal drift,
 bukan misteri. `/selcy-sync` Step 1 memeriksa bagian ini ada — hilang =
-flag, bukan tulis ulang.
+flag, bukan tulis ulang. Baris terakhir adalah **entri informational**,
+bukan entri bundle: `docs/prd.md` adalah input `/selcy-sdd` baca sebelum
+bundle ada, dan setelah bundle di-generate tidak ada skill yang membacanya
+lagi — sehingga drift prd↔bundle tidak terdeteksi siapa pun. Mendaftarnya
+di sini dengan status `arsip` tidak membuatnya jadi bagian bundle; itu
+membuatnya **terlihat**: barisnya bilang "file ini ada, punya sejarah,
+dan tidak ada reader aktif" — sehingga saat prd berubah, sync Step 1 bisa
+menyebut drift-nya alih-alih tidak tahu file itu ada sama sekali.

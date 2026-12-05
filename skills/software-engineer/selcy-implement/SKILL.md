@@ -247,6 +247,18 @@ produced for signatures that cost nothing to check and everything to ship:
   feature that owed the work is a debt that never gets a ledger row: if it is
   real work it goes to `/selcy-debt` with a named ceiling (the marker is a
   pair, not a comment — Step 3), and if it is not real work it is deleted.
+- **Ledger rows this feature's fix left open.** Read `context/debt.md` for
+  rows whose owning feature is this one, and for rows whose bug this
+  feature's diff addresses. A bug that was fixed and whose ledger row still
+  reads `status: open` produces the inverted report downstream: the next
+  review sees the row, finds no bug, and writes a **nit that references a
+  bug that does not exist** — a report that is wrong about code that is
+  correct, and the engineer who reads it distrusts both the ledger and the
+  review. Closing is not assumed by the fix; it is written: change the row
+  to `status: closed` with the commit/feature that closed it, or if the
+  fix only addresses part of the bug, say the part and leave the row open
+  with that note. Never leave a fixed bug open in the ledger, and never
+  close a row silently — both are the ledger lying to the next chat.
 - Hardcoded secrets and credentials — API keys, tokens, passwords, connection
   strings in source. Check each is read from the environment or the env var
   table, not embedded. This one is never "legitimate": a found hardcoded
@@ -271,6 +283,19 @@ to carry.
 ### Step 5: Update progress-tracker.md
 
 Per the spec's `## Progress Tracker` section, which names the exact fields. Move the feature from Next Up to In Progress (if it was not already), then to Completed when Step 4 passes. Add the open questions the feature raises or resolves, the architecture decisions it records, and one line of session notes so the next chat can resume.
+
+**When a feature moves to In Progress, stamp the row with an ISO
+timestamp** (`In Progress — 2026-12-05T14:03Z`), and keep the stamp when
+the row later moves to Completed. The timestamp is not decoration: skills
+downstream read it as the feature's start point — `/selcy-test` Window 3
+scopes a project with no git by "every file newer than the tracker's In
+Progress timestamp", so a row with no stamp forces that window onto a
+weaker scope source (the spec's own `## Implementation`, which cannot see
+a file the spec forgot to name). Writing the stamp is the writer's half of
+a contract the reader already depends on: a builder that never stamps it
+leaves the test stage to choose between guessing a start point and falling
+back silently, and the silent fallback is exactly the failure mode the
+window contract exists to prevent.
 
 Do not touch other features' rows. If this build turned out to cross a feature boundary, stop and say so instead of editing another spec's scope.
 

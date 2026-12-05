@@ -39,6 +39,33 @@ For each feature the tracker lists:
 
 Surgical edits only. Correct a cell, never rewrite the file. Flag unexpected state instead of clobbering it.
 
+**Every manifest entry is verified against the disk it names.** The
+structural check above only tests that `## Context Bundle State` exists —
+that catches a section lost, not an entry that lies. So read each entry the
+section carries and check it against the file it names:
+
+- An entry that says the file **exists** → the file exists on disk,
+  non-empty. A manifest that claims `error-handling.md — exists` when the
+  file was never written (or was emptied) sends the next chat to read a
+  file that is not there, and that chat cannot tell the difference between
+  "the bundle lied" and "the file was deleted" — it inherits the confusion
+  either way.
+- An entry that says the file **will appear when used** (`.reviews/`,
+  `debug-log.md`, `decisions/`) → the file **does not** exist yet. An entry
+  that promises a file will appear later, for a file that already sits on
+  disk, is drift of the same class: the manifest describes a state the
+  project left behind.
+- An entry that is **informational** (`docs/prd.md` as the sdd input) →
+  the file exists, or the manifest says why not.
+
+A mismatch is a **flag, never a correction**: name the entry and the path
+you checked, and report observed versus claimed. Sync does not know whether
+sdd forgot to write the file or the engineer deleted it, so it does not
+guess — but the next chat knows, because the report says the manifest entry
+could not be trusted. A manifest whose contents are verified is what makes
+`## Context Bundle State` a contract; a manifest whose section was checked
+and whose entries were not is a declared contract that nobody read.
+
 Session Notes is the one section that does grow without bound, because findings land there when they have nowhere else to go. When it carries a bug that predates the feature being tracked, or a gotcha the next chat needs, point at `/selcy-debt` as the file that owns those. Sync reconciles progress; it does not migrate findings.
 
 ### Step 2: Drift check (the reason this skill exists)

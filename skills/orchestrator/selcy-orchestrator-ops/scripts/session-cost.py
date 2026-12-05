@@ -24,11 +24,17 @@ whose title carries no feature number are reported as `unattributed` rather
 than dropped, so a title-convention drift shows up as a line instead of a
 silently smaller total.
 
-Schema (opencode >= schema with session_v2):
-    session_v2: title, directory (the project path), tokens_input,
-                tokens_output, tokens_reasoning, tokens_cache_read
-    project:    name is NOT reliably populated — group on session_v2.directory
-                instead of joining to project.name.
+Schema (opencode >= the schema that introduced these columns):
+    session table (named session_v2 at time of writing, later session):
+        title, directory (the project path), tokens_input,
+        tokens_output, tokens_reasoning, tokens_cache_read
+    project:    name is NOT reliably populated — group on the session table's
+                directory instead of joining to project.name.
+
+The session table's name carries a version number and migrates across
+opencode releases; the columns this script reads do not. The table is
+therefore resolved at runtime by its columns (below), never by a hardcoded
+name — a hardcoded name breaks the whole script the release after it moves.
 """
 
 import os
@@ -108,53 +114,67 @@ def main():
 
     con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
     try:
-        # The session schema carries a version number in its table name
-        # (session_v2 at time of writing) and is mid-migration across
-        # opencode releases. Querying session_v2 blindly fails with a
-        # table-not-found error on any older or newer schema, which reads
-        # as "no data" instead of "unrecognized schema" — so probe the
-        # shape first and name what we found instead of guessing at it.
-        tables = {
-            row[0]
+        # The grouping keys are read by column name, so the session table is
+        # resolved by the columns it carries, not by a hardcoded table name.
+        # The table's name carries a version number and migrates across
+        # opencode releases (session_v2 at time of writing, session later);
+        # the columns this script reads do not. A hardcoded name makes the
+        # whole script unrunnable the release after the table moves, while a
+        # column-based resolution keeps working and keeps the guard below as
+        # the thing that actually decides "recognized or not".
+        required = [
+            "title", "directory", "tokens_input", "tokens_output",
+            "tokens_reasoning", "tokens_cache_read",
+        ]
+        candidates = {
+            row[0]: {c[1] for c in con.execute(f"pragma table_info({row[0]})")}
             for row in con.execute(
                 "select name from sqlite_master where type='table'"
             ).fetchall()
         }
-        SESSION_TABLE = "session_v2"
-        if SESSION_TABLE not in tables:
-            known = ", ".join(sorted(tables)) or "(no tables)"
+        matches = [
+            t for t, cols in candidates.items()
+            if all(c in cols for c in required)
+        ]
+        if not matches:
+            known = ", ".join(sorted(candidates)) or "(no tables)"
             sys.exit(
-                f"unrecognized session schema in {DB}: no {SESSION_TABLE} table "
-                f"(found {known}). The session schema carries a version number "
-                "and this script was written against session_v2; the table has "
-                "moved on, so the grouping keys below cannot be derived from "
-                "column names alone. Update the query to the current schema "
-                "before trusting any spend attribution — a silent read of the "
-                "wrong table shape would attribute cost to stages that do not "
-                "exist."
+                f"unrecognized session schema in {DB}: no table carries the "
+                f"columns this script reads ({', '.join(required)}). Found "
+                f"tables: {known}. The grouping keys cannot be derived from "
+                "table names, because the session table's name carries a "
+                "version number that migrates across opencode releases while "
+                "these columns do not — so the resolution is by column. "
+                "Update the query to the current schema before trusting any "
+                "spend attribution — a silent read of the wrong table shape "
+                "would attribute cost to stages that do not exist."
             )
-        # Column presence is the second half of the guard: a table named
-        # session_v2 that lacks a column the grouping reads is a schema
-        # this script does not recognize either.
-        cols = {row[1] for row in con.execute("pragma table_info(session_v2)")}
-        missing = {
-            "title", "directory", "tokens_input", "tokens_output",
-            "tokens_reasoning", "tokens_cache_read",
-        } - cols
-        if missing:
+        if len(matches) > 1:
             sys.exit(
-                f"unrecognized session schema in {DB}: session_v2 is missing "
-                f"column(s) {', '.join(sorted(missing))}. The query and the "
-                "stage grouping below read those columns, so the totals would "
-                "silently undercount or misattribute. Update the script to the "
-                "current schema before trusting any spend attribution."
+                f"unrecognized session schema in {DB}: {len(matches)} tables "
+                f"carry the columns this script reads ({', '.join(required)}): "
+                f"{', '.join(sorted(matches))}. The attribution would be "
+                "ambiguous, and reading one of them silently would undercount. "
+                "Update the script to name which table is the session table."
             )
+        SESSION_TABLE = matches[0]
+        # `path` is a fallback for schemas where directory is nullable, and
+        # is not part of the required set above — so the directory expression
+        # is built from what the resolved table actually has. A hardcoded
+        # coalesce(directory, path) breaks on any session table without a
+        # path column, with an error that names a column the script never
+        # checked for, the same class of assumption the resolution above
+        # exists to remove.
+        table_cols = candidates[SESSION_TABLE]
+        dir_expr = (
+            "coalesce(directory, path)" if "path" in table_cols else "directory"
+        )
         rows = con.execute(
-            """
-            select coalesce(directory, path), title,
+            f"""
+            select {dir_expr}, title,
                    tokens_input, tokens_output, tokens_reasoning,
                    tokens_cache_read
-            from session_v2
+            from {SESSION_TABLE}
             """
         ).fetchall()
     finally:
