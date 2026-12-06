@@ -168,7 +168,7 @@ Only if the product has a UI. Needed because `ui-context.md` is a foundation fil
 - **Neither exists** → check UI risk before running the full stage below. If the
   product has **5 or more screens, or any screen whose composition is genuinely
   unknown** (novel layout, untested user flow, no reference app) → **recommend a
-  pen.dev session first**, before writing tokens. Say it as a panel: **design
+  design session first**, before writing tokens. Say it as a panel: **design
   tool session first** (recommended when UI risk is real — wireframes resolve
   layout before tokens lock it in) or **skip to tokens now** (when the
   engineer already knows the layout and wants speed). If they pick the session:

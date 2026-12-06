@@ -715,7 +715,7 @@ Then call `kanban_block(reason="...")` with:
 the screen. Block the card as a **Gate mismatch**: name the missing reference
 file, and say the unblock is a validated prototype at that path (`/selcy-design`
 session with the spec's screen list + `ui-context.md` tokens, per the
-`design backend:` line's chosen backend — pen.dev, Open Design MCP, or the
+`design backend:` line's chosen backend — the Open Design MCP or the
 Open Design daemon; the prototype lands in `design/` whichever backend wrote
 it).
 A builder that proceeds without the frame redesigns the screen from taste,

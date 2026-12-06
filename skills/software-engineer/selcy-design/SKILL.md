@@ -1,7 +1,7 @@
 ---
 name: selcy-design
 allowed-tools: Bash, Read, Grep, Glob, Write, Edit, AskUserQuestion
-description: "Run /selcy-design before /selcy-implement for any feature whose spec carries a ## Design Reference. Works on three backends — pen.dev CLI (Linux), Open Design via MCP (Linux daemon or Windows / VS Code / opencode) — recorded once in ui-context.md. Auto-detects OS and tool availability, proposes a default, asks the engineer once per project. Either way it appends the feature's screens to the project's single design collection, resolves cross-screen inconsistencies before they reach the builder, exports the builder's -ref.html plus PNG, and writes design/NN-name.md naming screens and tokens. /selcy-design full is the batch mode: every UI feature in one chat, one review of the whole surface, for products whose data model is already stable. Pair worker with /selcy-implement for UI."
+description: "Run /selcy-design before /selcy-implement for any feature whose spec carries a ## Design Reference. Works on one backend — Open Design via MCP (Linux daemon or Windows / VS Code / opencode), recorded once in ui-context.md. Auto-detects OS and tool availability, proposes a default, asks the engineer once per project. Either way it appends the feature's screens to the project's single design collection, resolves cross-screen inconsistencies before they reach the builder, exports the builder's -ref.html plus PNG, and writes design/NN-name.md naming screens and tokens. /selcy-design full is the batch mode: every UI feature in one chat, one review of the whole surface, for products whose data model is already stable. Pair worker with /selcy-implement for UI."
 ---
 
 # selcy-design — design worker for the SELCy loop
@@ -30,23 +30,24 @@ one chat — a mistake in one must not reach the other.
    the ready-made library (see `references/` below).
 2. `context/ui-context.md` — the design system: colors, typography, radius,
    component conventions. If the project has done a design kickoff, the
-   tokens live here and in the `.pen` file's variables.
-3. The project's single design collection. Backend A: the `.pen` file
-   (path named in `ui-context.md`, default `design/<project>.pen`) —
-   appended to, never replaced. Backend B: the Open Design `collectionId`
-   (recorded in `ui-context.md` and `design/00-kickoff.md`).
+   tokens live here.
+3. The project's single design collection — the Open Design project
+   (Backend C, `projectId` recorded in `ui-context.md` and
+   `design/00-kickoff.md`) or the `collectionId` (Backend B), appended to,
+   never replaced.
 4. Prior `design/NN-*.md` notes — for consistency with screens already
    designed, not for re-reading the whole history.
 
-## The three backends, and how to pick one
+## The backend, and how to pick it
 
-Skill ini punya tiga backend. Pilihannya **bukan manual murni, dan bukan
+Skill ini punya satu backend: **Open Design via MCP** — lewat daemon Linux
+(Backend C) atau lewat VS Code / opencode di Windows (Backend B).
+Pilihannya **bukan manual murni, dan bukan
 otomatis murni — deteksi dulu, lalu engineer konfirmasi sekali per proyek**:
 
 1. **Deteksi lingkungan saat run** (bukan saat wawancara `/selcy-sdd`):
    - OS: `uname -s` → `Linux` / `Windows` (di Windows, ingat Git Bash
      `uname -s` melaporkan `MINGW*`/`MSYS*` — itu tetap Windows).
-   - `pen` CLI: `command -v pen`.
    - Open Design MCP: apakah tool `mcp__open_design__list_projects` (atau
      `list_skills`) tersedia di sesi ini. Di daemon Linux, path data ada di
      `/root/open-design/.od/` (home user: `~/open-design/.od/`).
@@ -60,19 +61,26 @@ otomatis murni — deteksi dulu, lalu engineer konfirmasi sekali per proyek**:
 4. Kalau baris `design backend:` **sudah ada**, gunakan itu verbatim.
    Engineer tetap berhak override kapan saja; perubahan ditulis lewat
    `/selcy-sync`, bukan diam-diam di sini.
+5. **Nilai `pen` (Backend A, pen.dev CLI) tidak valid lagi.** Jika baris
+   `design backend:` yang ada menyebut `pen` atau `pen.dev`, itu adalah
+   keputusan dari versi skill ini yang masih mendukung backend itu, dan
+   **backend tersebut sudah tidak digunakan** — jangan jalankan. Bilangkan
+   kepada engineer, perlakukan nilainya sebagai **belum terjawab**, dan
+   tanyakan ulang panel ini (Open Design pada OS ini), lalu tulis ulang
+   barisnya. Penggantian diam-diam melanggar aturan "baru setelah ditanya",
+   dan mengeksekusi nilai yang usang melanggar gerbang stop pada backend
+   yang sudah tidak ada.
 
 **Tabel deteksi** (baris pertama yang cocok menang, dari atas ke bawah):
 
-| OS | `pen` CLI | Open Design MCP | Backend yang diusulkan |
-|---|---|---|---|
-| Linux | ada | ada | **C — open-design** (default di server ini; pen.dev fallback) |
-| Linux | ada | tidak ada | **A — pen** |
-| Linux | tidak ada | ada | **C — open-design** |
-| Linux | tidak ada | tidak ada | stop: tidak ada backend. Minta engineer pasang salah satu. |
-| Windows | — | ada (VS Code/opencode MCP) | **B — open-design (Windows flow)** |
-| Windows | — | tidak ada | stop: pasang Open Design MCP; `pen` CLI tidak mendukung Windows. |
-| macOS | ada | tidak ada | **A — pen** (sama seperti Linux) |
-| macOS | — | — | stop: belum ada backend teruji. Minta engineer memilih. |
+| OS | Open Design MCP | Backend yang diusulkan |
+|---|---|---|
+| Linux | ada | **C — open-design** (default di server ini) |
+| Linux | tidak ada | stop: tidak ada backend. Minta engineer memasang Open Design MCP (daemon) — backend pen.dev sudah tidak digunakan dan bukan alternatif. |
+| Windows | ada (VS Code/opencode MCP) | **B — open-design (Windows flow)** |
+| Windows | tidak ada | stop: pasang Open Design MCP. |
+| macOS | ada | **C — open-design** (daemon Linux-style bila MCP terkoneksi) |
+| macOS | tidak ada | stop: belum ada backend teruji. Minta engineer memilih. |
 
 Baris `stop:` di atas adalah gerbang, bukan saran: **saat tidak ada backend
 sama sekali, skill ini tidak punya hasil yang bisa dihasilkan**, dan
@@ -106,22 +114,22 @@ bukan mode diam. Saat `DECLINED`:
   laporan review sebagai kelemahan yang dinamai, bukan sebagai celah
   yang dilewati diam-diam.
 
-Lalu nilai backend-nya: `pen`, `open-design`, atau `open-design-windows`.
+Lalu nilai backend-nya: `open-design` atau `open-design-windows`.
 Nilai `open-design` di Linux/Windows memilih backend C atau B sesuai OS —
 lihat kontrak masing-masing di bawah.
 
-| | Backend A — pen.dev | Backend B — Open Design (Windows) | Backend C — Open Design (Linux daemon) |
-|---|---|---|---|
-| Host | Linux, `pen` CLI terpasang | Windows / VS Code / opencode, MCP Open Design | Linux, daemon Open Design aktif + MCP terkoneksi |
-| Cara kerja | kamu menulis prompt multi-frame; pen.dev men-generate frame | Hermes menulis HTML → register → check | Open Design punya **agen sendiri** (agentId `hermes`); kamu `start_run` lalu poll `get_run` |
-| Bentuk karya | satu `.pen`, semua screen jadi frame di dalamnya | satu HTML per screen, semuanya dalam satu `collectionId` | satu project OD per proyek SELCy; satu screen = satu artifact dalam project itu |
-| Untuk builder | `design/<project>-ref.html` | `.open-design/NN-<slug>/exports/NN-<slug>.html` + symlink `design/NN-<slug>-ref.html` + index `design/<project>-ref.html` | symlink `design/NN-<slug>-ref.html` → artifact OD (lihat Backend C) |
-| Untuk manusia | PNG per frame | PNG per screen, `.open-design/NN-<slug>/exports/` + symlink di `design/` | previewUrl OD + PNG bila di-export; utamanya HTML + previewUrl |
-| Pengganti `.pen` utuh | `.pen` itu sendiri | index `design/<project>-ref.html` | satu project OD berisi semua screen — itulah "file tunggal"-nya |
-| PDF | — | **tertunda** (lihat Backend B) | **tidak ada export PDF**; render PNG via previewUrl/browser |
+| | Backend B — Open Design (Windows) | Backend C — Open Design (Linux daemon) |
+|---|---|---|
+| Host | Windows / VS Code / opencode, MCP Open Design | Linux, daemon Open Design aktif + MCP terkoneksi |
+| Cara kerja | Hermes menulis HTML → register → check | Open Design punya **agen sendiri** (agentId `hermes`); kamu `start_run` lalu poll `get_run` |
+| Bentuk karya | satu HTML per screen, semuanya dalam satu `collectionId` | satu project OD per proyek SELCy; satu screen = satu artifact dalam project itu |
+| Untuk builder | `.open-design/NN-<slug>/exports/NN-<slug>.html` + symlink `design/NN-<slug>-ref.html` + index `design/<project>-ref.html` | symlink `design/NN-<slug>-ref.html` → artifact OD (lihat Backend C) |
+| Untuk manusia | PNG per screen, `.open-design/NN-<slug>/exports/` + symlink di `design/` | previewUrl OD + PNG bila di-export; utamanya HTML + previewUrl |
+| Pengganti koleksi tunggal | index `design/<project>-ref.html` | satu project OD berisi semua screen — itulah "file tunggal"-nya |
+| PDF | **tertunda** (lihat Backend B) | **tidak ada export PDF**; render PNG via previewUrl/browser |
 
 **Nama artifak yang diterima downstream (`/selcy-implement`,
-`/selcy-check`) sama di ketiga backend**: `design/NN-*.md` selalu ada,
+`/selcy-check`) sama di kedua backend**: `design/NN-*.md` selalu ada,
 `-ref.html` selalu ada, PNG/preview selalu ada. Jangan pernah mengubah
 penamaan itu — tujuh file lain menganggap kontrak ini tetap.
 
@@ -137,30 +145,21 @@ yang sama, ditulis sekali di sini:
 - **`stub: true` dilarang** — di `list_open_design_skills` (B) maupun
   `list_skills` (C), jangan pilih entry yang `stub: true`.
 
-## Backend A's shape: the single .pen rule
-
-**One product = one `.pen` file.** All screens of all features live as
-frames in that one file. Never create `dashboard.pen`, `report-form.pen`,
-`settings.pen` — that fragments the design system and the engineer loses
-the overview. The example to follow is `dash-pen`: 32 desktop frames
-(1360px), 32 mobile frames (390px), 3 tablet frames (820px), one file.
-
-Frame naming, in story order:
-
-- `00 · Panduan desain & peta halaman` — frame pertama: ringkasan produk +
-  daftar semua frame. **Updated every run** to stay the index of the file.
-- `01 · <nama halaman>` … `29 · <nama>` — desktop, 1360px
-- `M01 · Mobile · <nama>` … `M29 ·` — mobile, 390px
-- `T02 · Tablet · <nama>` — tablet, 820px, only for key screens the spec names
-- `30 · Komponen & spesifikasi interaksi`, `31 · Navigasi mobile` — katalog,
-  diisi saat ada komponen reusable baru
-
-Numbers come from the feature's checkpoint/feature number where possible so
-a frame is traceable to the spec that ordered it. Frames from other
-features are never renamed or renumbered — the same stability rule as
-feature specs.
-
 ## Quality bar — the rules this skill must apply
+
+**Inconsistencies must be resolved here, not in the build.** Mockup screens
+that disagree with each other are the single biggest source of implementation
+drift (field Alamat digambarkan sebagai kotak kosong di tampilan desktop
+tetapi input berisi di tampilan mobile — builder ambil keputusan sendiri,
+hasilnya menyimpang). Aturan:
+
+- **Satu artifact per breakpoint adalah sumber kebenaran.** State mana yang
+  benar dipilih di sini, saat desain dibuat, dan perbedaan antar-tampilan
+  disengaja (responsive) atau diperbaiki (error).
+- Setiap perbedaan yang disengaja (misalnya chip status berbaris di mobile,
+  berekolom di desktop) **ditulis di `design/NN-*.md`** dengan alasannya.
+- Jika mockup tidak bisa menunjukkan sebuah state (loading, error, kosong),
+  tandai sebagai kosong — builder mengambilnya dari `ui-context.md`.
 
 Desain harus terasa dibuat desainer, bukan digenerate AI. Sebelum membuat
 apapun, muat dan terapkan aturan dari skill-skill ini (sudah terpasang di
@@ -218,7 +217,7 @@ blok/pola spesifiknya (mis. "awesome-design-md → pricing: kolom harga
 dengan badge populer di tengah", "animata → bento grid 2-kolom untuk
 panel antrian"). Pola ini ditulis di `design/NN-*.md` di bagian
 **Referensi yang dipakai** bersama alasannya, dan dipakai sebagai
-kerangka saat menulis prompt (backend A/C) atau HTML (backend B).
+kerangka saat menulis prompt (backend C) atau HTML (backend B).
 
 Referensi mencegah halaman "dirakit dari memori generik" — sumber utama
 AI-slop visual. Layar yang dimulai dari pola yang sudah terbukti punya
@@ -269,81 +268,6 @@ berikutnya memakainya tanpa kembali bertanya. Kualitas dasar — responsif
 sampai mobile, focus visible, reduced motion, palet harmonis — berlaku
 tanpa diumumkan; itu lantai, bukan ciri.
 
-## Backend A — the pen.dev CLI
-
-Models change; the contract does not. Use whatever provider the project
-state names. On this host the working invocation is:
-
-```bash
-cd <project-design-dir> && pen --out design/<project>.pen \
-  --agent pen.dev --model 'pi;pen.dev;accounts/fireworks/models/minimax-m3' \
-  -p "<prompt>" --export design/<NN>-preview.png --export-scale 2
-```
-
-Notes specific to this host (verified 2026-10-20):
-
-- `--model omniroute/...` and `--agent omniroute` are **not** accepted by
-  the CLI even though `~/.pencil/models.json` lists the omniroute provider.
-  `--agent pen.dev` with a `pi;pen.dev;...` model id works with the stored
-  pen.dev session.
-- `pen --prompt-file/-f` requires `-p` to also be present (attachment, not
-  a prompt loader). Put the prompt in `-p` directly.
-- Iteration uses `--in file.pen --out file.pen` — frames not mentioned in
-  the prompt are left alone.
-
-### Multi-frame prompt (mandatory)
-
-The prompt must state the single-file multi-frame contract explicitly,
-otherwise pen.dev makes one frame per file. Template:
-
-```
-Buat desain UI untuk <fitur> dari aplikasi <produk>. Semua halaman dibuat
-sebagai frame terpisah di dalam file .pen ini (jangan satu file per
-halaman): frame <NN> · <nama> desktop 1360px berisi <isi>, frame M<NN> ·
-Mobile · <nama> 390px <penyesuaian mobile>. Gaya: <token dari ui-context.md>.
-Pertahankan konsistensi dengan frame yang sudah ada di file ini.
-```
-
-### Inconsistencies must be resolved here, not in the build
-
-Mockup frames that disagree with each other are the single biggest source
-of implementation drift (field Alamat digambarkan sebagai kotak kosong di
-frame desktop tetapi input berisi di frame mobile — builder ambil keputusan
-sendiri, hasilnya menyimpang). Aturan:
-
-- **Satu frame per breakpoint adalah sumber kebenaran.** State mana yang
-  benar dipilih di sini, saat desain dibuat, dan perbedaan antar-frame
-  disengaja (responsive) atau diperbaiki (error).
-- Setiap perbedaan yang disengaja (misalnya chip status berbaris di mobile,
-  berekolom di desktop) **ditulis di `design/NN-*.md`** dengan alasannya.
-- Jika mockup tidak bisa menunjukkan sebuah state (loading, error, kosong),
-  tandai sebagai kosong — builder mengambilnya dari `ui-context.md`.
-
-## Backend A — Export — the handoff artifacts
-
-Setelah frame final, export **dua** hal (PNG untuk manusia, HTML untuk
-builder):
-
-```bash
-# 1. Ambil frame id dari struktur .pen (JSON)
-python3 -c "import json; d=json.load(open('design/<project>.pen')); [print(c['id'], c.get('width'), c['name'][:50]) for c in d['children']]"
-
-# 2. Export HTML — pilih format sesuai stack implementasi
-printf 'execute({ input: "Export([\"<id1>\",\"<id2>\"], \"html-tailwind\", \"design/<project>-ref.html\")" })\nexit()\n' \
-  | pen interactive -i design/<project>.pen -o design/<project>.pen
-```
-
-- **`html-tailwind`** saat app memakai Tailwind. Output: class Tailwind
-  arbitrary-value + `data-pencil-name` per layer.
-- **`html-css`** saat app memakai CSS murni / CSS Modules. Struktur DOM
-  sama, style terpisah.
-
-`Export` multi-frame menghasilkan **satu file HTML** berisi semua frame
-yang dipilih. Pilih hanya frame milik fitur ini — export semua frame
-sekaligus akan menolak urutan terlalu panjang. Catatan: `export-type` CLI
-flag hanya mendukung png/jpeg/webp/pdf; HTML harus lewat `Export` di
-interactive mode.
-
 ## Backend C — Open Design di Linux (daemon + MCP)
 
 Backend untuk host Linux tempat daemon Open Design berjalan dan MCP-nya
@@ -353,9 +277,8 @@ dari klien eksternal, polling, biaya, nama tool MCP, `.od-frames/`) ada
 di `references/open-design-known-gotchas.md` — baca saat backend C
 dipilih, tidak semua sekaligus.
 
-**Penting: agen OD yang men-generate, bukan kamu.** Backend A menulis
-prompt lalu `pen` men-generate frame; backend B kamu sendiri menulis
-HTML-nya. Backend C **berbeda**: Open Design memilik agen internal
+**Penting: agen OD yang men-generate, bukan kamu.** Backend B kamu
+sendiri menulis HTML-nya; backend C **berbeda**: Open Design memilik agen internal
 (`agentId: "hermes"`) yang menulis kode HTML. Tugasmu adalah menulis prompt
 yang presisi lalu poll sampai selesai — **jangan tulis HTML sendiri
 menggantikan agen OD**, karena kualitas desain datang dari pipelinenya.
@@ -363,13 +286,13 @@ Kalaupun hasilnya kurang, iterate lewat prompt baru, bukan dengan
 menimpa file manual.
 
 **Kamu adalah operator MCP, bukan desainer HTML.** Lihat Step C4 untuk
-alur lengkapnya, dan "Backend C vs A/B" di akhir bagian ini untuk
-hal-hal yang belum pernah ada di backend A/B.
+alur lengkapnya, dan "Backend C vs B" di akhir bagian ini untuk
+hal-hal yang belum pernah ada di backend B.
 
 ### Step C0: Pastikan koneksi dan akun
 
 - `mcp__open_design__list_projects` — harus merespons. Kalau gagal,
-  fallback ke backend A (pen.dev), atau stop bila keduanya tidak ada.
+  stop: tidak ada backend. Jangan coba pen.dev — backend itu sudah tidak digunakan.
 - `get_vela_login_status` — `loggedIn: true` wajib (login daemon, bukan
   biaya). **Catat `account.plan` dan `account.balanceUsd`** — ada untuk
   kelengkapan, **tapi umumnya tidak relevan untuk backend C di host
@@ -401,7 +324,7 @@ hal-hal yang belum pernah ada di backend A/B.
 
 ### Step C1: Buat project (sekali per proyek SELCy)
 
-**Satu proyek SELCy = satu project OD.** Ini pengganti "satu `.pen`
+**Satu proyek SELCy = satu project OD.** Ini pengganti "satu karya tunggal
 utuh" — jangan pernah membuat project OD per screen.
 
 ```text
@@ -510,7 +433,7 @@ Loop per screen dari `## Design Reference`:
 5. Mobile 390px adalah **run terpisah** dalam project yang sama, dengan
    prompt eksplisit "versi mobile, 390px, dari screen <nama>".
 
-Satu hal yang tidak ada di backend A/B: **OD menulis artifact ke path
+Satu hal yang tidak ada di backend B: **OD menulis artifact ke path
 generate-nya sendiri** (`artifactPaths`) di dalam project OD, **bukan ke
 `design/` proyek SELCy**. Kontrak `design/` dijaga lewat symlink —
 lihat Step C5.
@@ -578,7 +501,7 @@ Aturan:
 - **Run adalah satuan kerja**: satu screen per run. Jangan merge banyak
   screen ke satu run agar "cepat" — konsistensi antar-screen
   lain jadi tidak terjaga.
-- **Do not open PNG** aturan backend A berlaku di sini: previewUrl OD
+- **Do not open PNG** berlaku di sini: previewUrl OD
   cukup, jangan load multi-megabyte PNG ke vision context (sama
   crashnya).
 
@@ -620,7 +543,7 @@ di atas.
 Aturan "satu produk = satu file" di backend B berarti: **satu
 `collectionId` per proyek** (slug, misalnya `my-screens`), dipakai
 verbatim di setiap `prepare_open_design_brief` dan
-`register_open_design_artifact`. Artifact lepas tanpa collection = `.pen`
+`register_open_design_artifact`. Artifact lepas tanpa collection = artifact
 per halaman, dilarang.
 
 Per screen:
@@ -642,7 +565,7 @@ Per screen:
    (balance, hierarki, area terlalu penuh/kosong), maksimal dua ronde
    fix, lapor sisanya. **Warning kontras juga wajib diperbaiki**, bukan
    diabaikan — lihat aturan kontras di bagian design system bridge. Ini
-   pengganti langkah "buka render PNG per frame" backend A.
+   pengganti langkah "buka render PNG per frame".
 5. Ulangi per screen. Mobile 390px (dan tablet 820px bila spec minta)
    adalah **artifact terpisah** dalam collection yang sama, `screenRole`-nya
    `<nama>-mobile`.
@@ -669,7 +592,7 @@ Setelah semua screen bersih dari `check`:
 - **Index** — `design/<project>-ref.html`, satu halaman sederhana yang
   me-link setiap `-ref.html` + PNG dari **semua** screen yang sudah jadi
   (semua fitur, bukan cuma run ini). Ditulis ulang setiap run agar tetap
-  jadi peta isi — peran yang sama dengan frame `00 · Panduan` backend A.
+  jadi peta isi — peran yang sama dengan index `design/<project>-ref.html`.
 
 Backend B saat ini **tidak export PDF** (lihat tabel). Kalau engineer
 meminta satu PDF berisi semua halaman, catat sebagai permintaan tertunda
@@ -844,14 +767,14 @@ Semua layar selesai, engineer melihatnya **bersama-sama, sekali**:
 - Setiap `design/NN-*.md`, digabungkan jadi satu laporan dikelompokkan
   per fitur, dengan keputusan inkonsistensi dan komponen siap pakai
   yang dipakai.
-- Index (`design/<project>-ref.html` atau frame `00 · Panduan`), yang
+- Index (`design/<project>-ref.html`), yang
   sekarang mencatat setiap layar produk — ini satu-satunya artifak yang
   menampilkan seluruh permukaan Sekaligus, dan di sini lengkap.
 - Setiap PNG atau previewUrl, satu path per baris.
 - **Screenshot per artifak** (lihat "Screenshot artifak" di bawah):
   satu `design/NN-<slug>.png` per layar produk, path-nya satu per
   baris, supaya engineer melihat prototype sebagai gambar, bukan cuma
-  path HTML. Backend A sering sudah menghasilkannya; backend C harus
+  path HTML. Backend B sering sudah menghasilkannya; backend C harus
   dibuat.
 - Pengingat pertukaran: layar-layar ini merefleksikan spec, bukan
   perilaku yang sudah dibangun, dan setiap fitur yang build-nya
@@ -876,10 +799,6 @@ dengan satu PNG per layar produk — `design/NN-<slug>.png`. Deliverable
 design adalah visual; path HTML saja tidak memperlihatkan hasilnya ke
 engineer. `od export --format image` bawaan Open Design hanya jalan di
 desktop runtime, jadi jangan andalkan itu di server headless.
-
-**Backend A (pen.dev):** export PNG bawaan sering sudah ada — periksa
-`design/*.png` lebih dulu, gunakan yang ada. Jika tidak ada, jalankan
-export pen.dev sekali per frame.
 
 **Backend C (Open Design):** artifaknya adalah HTML di luar repo
 (`.od/projects/…` via symlink). Screenshot sendiri:
@@ -907,13 +826,12 @@ baru.
 - Spec punya `## Design Reference`? Tidak → stop, feature ini tidak butuh
   desain. Ya → lanjut.
 - Backend belum tercatat di `ui-context.md`? → **deteksi OS +
-  ketersediaan** (lihat "The three backends"), usulkan default, tanyakan
-  engineer, lalu tulis baris `design backend:`-nya. Lanjut dengan
+  ketersediaan** (lihat "The backend, and how to pick it"), usulkan default,
+  tanyakan engineer, lalu tulis baris `design backend:`-nya. Lanjut dengan
   backend yang tercatat.
-- Karya produk belum ada (backend A: `.pen`; backend B: `collectionId`
-  terdaftar; backend C: `projectId` terdaftar di `ui-context.md`) → ini
-  run pertama: jalankan **design kickoff** (lihat bawah), bukan desain
-  fitur.
+- Karya produk belum ada (backend B: `collectionId` terdaftar; backend
+  C: `projectId` terdaftar di `ui-context.md`) → ini run pertama: jalankan
+  **design kickoff** (lihat bawah), bukan desain fitur.
 - Karya sudah ada → desain fitur (Step 2).
 
 ### Step 1: Design kickoff (sekali per proyek)
@@ -926,11 +844,14 @@ Sekali, setelah `/selcy-sdd` selesai dan sebelum fitur UI pertama:
    jawabannya; jangan menimpa tanpa `/selcy-sync`. Belum ada? Keputusan
    identitas ini yang mengisinya, sekali, lewat engineer.
 2. Baca `context/ui-context.md` — ambil token (warna, font, radius) sebagai
-   variabel di `.pen` (lewat `SetVariables` di interactive mode atau minta
-   di prompt kickoff).
-3. Buat `.pen` produk dengan frame `00 · Panduan` + shell navigasi (header,
-   sidebar, bottom-nav mobile) + frame `30 · Komponen` katalog komponen
-   dasar (tombol, input, badge, card) sesuai token.
+   dasar design system Open Design (backend B: `set_active_design_system`;
+   backend C: lihat "Design system bridge" di kontrak masing-masing).
+3. Buat karya produk tunggal — **satu project OD** (backend C) atau satu
+   `collectionId` (backend B) — dengan shell navigasi (header, sidebar,
+   bottom-nav mobile) layar pertama, plus katalog komponen dasar (tombol,
+   input, badge, card) sesuai token. Karya inilah pengganti "satu `.pen`"
+   versi skill ini: semua layar produk berikutnya menempel ke sini, tidak
+   pernah diganti.
 4. Export PNG kickoff, kirim ke engineer untuk persetujuan **sebelum**
    fitur pertama dibangun. Design system adalah kontrak; mengubahnya
    setelah 10 frame ada adalah pekerjaan besar.
@@ -959,7 +880,8 @@ ada PNG wajib — persetujuan lewat previewUrl.
 
 ### Step 2: Design the feature
 
-1. Baca spec + `ui-context.md` + frame yang sudah ada di `.pen` (konsistensi).
+1. Baca spec + `ui-context.md` + layar yang sudah ada di karya produk
+   (konsistensi).
 2. Terapkan quality bar (`antislop*`, `ui-ux-pro-max`, cek referensi
    komponen).
 3. Generate dengan prompt multi-frame, iterate dengan `--in/--out` sampai
@@ -993,7 +915,8 @@ ada PNG wajib — persetujuan lewat previewUrl.
      terbangun, itu informasi yang harus mengalir ke engineer, bukan
      alasan mengulang desain tanpa batas.
 
-   Backend A: bandingkan deklarasi dengan source frame `.pen` dan render
+   Bandingkan deklarasi dengan source layar yang sudah ada di karya
+   produk dan render
    PNG yang sudah di-export.
    Backend B: bandingkan dengan HTML yang kamu tulis sendiri — ini
    paling mudah diuji, karena pola dan artifak sama-sama milikmu.
@@ -1022,7 +945,7 @@ ada PNG wajib — persetujuan lewat previewUrl.
    (langkah 6 tetap berjalan untuk yang lolos — build tidak diblokir
    oleh ini, tapi engineer tahu apa yang tidak bersih).
 
-   Backend A: grep dilakukan pada source frame `.pen` / render PNG;
+   Grep dilakukan pada source HTML artifact / render PNG;
    kategori ini hanya cek struktur, warna ekstra (mis. gradien ungu
    default) baru kelihatan di screenshot.
    Backend B: aturan ini diterapkan ke HTML yang kamu tulis sendiri
@@ -1044,7 +967,7 @@ ada PNG wajib — persetujuan lewat previewUrl.
    index, lalu symlink ke `design/`. Backend C: artifact sudah ditulis
    agen OD ke `artifactPaths`; tugasmu hanya symlink ke `design/` —
    lihat Step C5.)
-8. Update frame `00 · Panduan` (backend A) atau index
+8. Update index
    `design/<project>-ref.html` (backend B/C) agar tetap menjadi indeks yang
    akurat.
 
@@ -1056,15 +979,15 @@ Tulis `design/NN-<nama>.md` (lihat format di atas). Update
 
 ### Step 4: Handoff
 
-Kirim PNG + `.pen` + `-ref.html` ke engineer (MEDIA: paths, satu per baris).
+Kirim PNG + `-ref.html` ke engineer (MEDIA: paths, satu per baris).
 Backend B: PNG per screen + `NN-<slug>-ref.html` + index
-`<project>-ref.html`; **tidak ada `.pen`** dan **tidak ada PDF** — kirim PNG
+`<project>-ref.html`; **tidak ada PDF** — kirim PNG
 saja. Sebut path Asli di `.open-design/NN-<slug>/exports/` **dan** linknya
 di `design/` (keduanya valid; engineer bisa pakai salah satu).
 Backend C: kirim `previewUrl` (URL **lokal daemon**, berlaku untuk sesi
 daemon ini saja — ingatkan engineer untuk membuka via `get_run` lagi
 kalau sudah restart) + symlink `design/NN-<slug>-ref.html` +
-`agentMessage`. **Tidak ada `.pen`, tidak ada PNG wajib** — kirim
+`agentMessage`. **Tidak ada PNG wajib** — kirim
 previewUrl + symlink saja. Sebut `projectId` dan `artifactRef` juga,
 supaya engineer bisa membuka ulang artifact-nya. Lalu screenshot artifak
 HTML-nya (lihat "Screenshot artifak") dan kirim PNG-nya juga — previewUrl
@@ -1085,7 +1008,8 @@ hasil berubah menjadi pertanyaan tentang mengapa skill melompat ke depan.
 
 ## What this skill never does
 
-- Never membuat file `.pen` per halaman — satu produk, satu file. (Backend
+- Never membuat artifact per halaman di luar karya tunggal — satu produk,
+   satu karya (Backend
   B: satu `collectionId`, tidak pernah artifact lepas. Backend C: satu
   `projectId`, tidak pernah project OD lepas per screen.)
 - Never membiarkan Open Design memakai token acak — selalu lewat design
@@ -1111,20 +1035,21 @@ hasil berubah menjadi pertanyaan tentang mengapa skill melompat ke depan.
 
 ## Portability
 
-Any Agent Skills client on macOS, Linux, Windows. Backend A needs the
-`pen` CLI (Linux atau macOS). Backend B needs the Open Design MCP (VS
-Code, opencode, atau agent lain yang mendukung MCP) di Windows dan
-menulis ke output directory Open Design (default `.open-design/`, bisa
-diatur lewat `openDesign.outputDirectory`). Backend C needs daemon Open
-Design berjalan di host Linux dan MCP terkoneksi dari sesi agen —
-artifact ditulis ke `<OD data dir>/projects/<projectId>/` (di host ini
-`/root/open-design/.od/`), dan kontrak `design/` dijaga lewat symlink.
+Any Agent Skills client on macOS, Linux, Windows. Backend B needs the Open
+Design MCP (VS Code, opencode, atau agent lain yang mendukung MCP) di
+Windows dan menulis ke output directory Open Design (default
+`.open-design/`, bisa diatur lewat `openDesign.outputDirectory`). Backend C
+needs daemon Open Design berjalan di host Linux dan MCP terkoneksi dari
+sesi agen — artifact ditulis ke `<OD data dir>/projects/<projectId>/` (di
+host ini `/root/open-design/.od/`), dan kontrak `design/` dijaga lewat
+symlink.
 
-Salah satu harus ada; backend mana yang dipakai dicatat di
+Salah satu harus ada — **tidak ada backend lain**: pen.dev CLI sudah tidak
+digunakan dan bukan alternatif. Backend mana yang dipakai dicatat di
 `ui-context.md` (baris `design backend:`), dipilih lewat deteksi OS +
-ketersediaan (lihat "The three backends"). Symlink butuh Developer Mode
-atau hak admin di Windows; Git Bash `ln -s` berjalan tanpa keduanya. Di
-Linux `ln -sfn` berjalan tanpa hak khusus. Shell snippets are POSIX
+ketersediaan (lihat "The backend, and how to pick it"). Symlink butuh
+Developer Mode atau hak admin di Windows; Git Bash `ln -s` berjalan tanpa
+keduanya. Di Linux `ln -sfn` berjalan tanpa hak khusus. Shell snippets are POSIX
 reference, not literal scripts.
 
 **Dua dependensi yang tidak ada di repo ini — dan keduanya adalah

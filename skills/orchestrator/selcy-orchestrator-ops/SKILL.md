@@ -110,7 +110,20 @@ When a feature card lands in `done`:
    the question. The comparison itself never blocks the chain: the artifacts
    were already verified in step 1, and a count that agrees is one more line
    of confirmation, not a new gate.
-3. Unsilence the chain: unblock the child cards whose dependency just
+3. **Read the `stale:` markers before treating a spec as current.** The
+   tracker's `## Session Notes` can carry `_stale:_` lines — the marker
+   `/selcy-grill` writes when its resolution changed a standards file, and
+   the form a hand-edited file does not have. Each line names a file that
+   changed and what changed in it. A card whose feature's spec was marked
+   stale is **not buildable as-is**: the spec contradicts a standards file
+   that was resolved after it, so building from it builds the contradiction.
+   Ops does not regenerate the spec (that is `/selcy-sdd`'s) and does not
+   drop the marker (that is the engineer's): it **holds the card** —
+   blocked on "spec marked stale, regenerate via `/selcy-sdd specs <NN>`"
+   — and says so in the card, so the next build does not read a spec the
+   loop itself already flagged. A card that builds anyway, is ops reading
+   the tracker and ignoring what the tracker says.
+4. Unsilence the chain: unblock the child cards whose dependency just
    completed, or the board sits idle with everything `blocked` and one card
    `done`.
 4. Say state, not ETA: what phase the next feature is in, what is committed,

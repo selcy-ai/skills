@@ -29,8 +29,7 @@ reader (`/selcy-design` Step 0, `/selcy-check` review, orchestrator
 scheduling) tests for the section's presence and a `None.` body still
 passes that test. On a design-first project, for a feature with UI: the
 path to the validated prototype — `design/NN-<slug>.md` +
-`design/<project>-ref.html` from `/selcy-design`, or `design/<project>.pen`
-/ PNG when the project's `design backend:` line names pen.dev — plus the
+`design/<project>-ref.html` from `/selcy-design`, plus the
 one-line note "build to this frame". On a design-first project, for a
 feature with no UI: write `None.` A builder that cannot find this section
 redesigns the screen from taste; a reviewer that cannot find it has

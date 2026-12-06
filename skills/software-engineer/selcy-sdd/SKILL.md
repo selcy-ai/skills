@@ -16,7 +16,7 @@ It is the greenfield door. On a codebase that already exists, the door is `/selc
 
 ## The design question the interview must ask
 
-A product with a user-facing surface has a **build order** question that only the engineer can settle: does the project design its screens in pen.dev before building them, or does it build directly from the spec's written description?
+A product with a user-facing surface has a **build order** question that only the engineer can settle: does the project design its screens in Open Design before building them, or does it build directly from the spec's written description?
 
 Ask it once, at the stage that covers the product's surfaces, as a panel:
 

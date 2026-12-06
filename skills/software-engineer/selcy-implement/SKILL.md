@@ -145,20 +145,18 @@ from taste.
 the DOM structure and the exact tokens (colors, fonts, spacing, radii) the
 mockup used. It also carries things that are artifacts of the export tool
 and must **never** reach production code — but **which artifacts depends on
-the design backend**, so check rather than assuming:
+the design backend**, so check rather than assuming — the only backend now
+is Open Design, but the export still needs checking, not assuming:
 
-- **Backend A (pen.dev)** exports Tailwind with a CDN script tag,
-  arbitrary-value classes (`w-[1360px]`, `text-[14px]/[20px]`,
-  `font-['Work_Sans']` as literal class strings), and a fixed `1360px`
-  container. All of those are export scaffolding: discard them.
-- **Backend B/C (Open Design)** export plain self-contained CSS, often
+- **Open Design (Backend B/C)** export plain self-contained CSS, often
   already responsive (`@media`) and token-based (`--primary` etc.). The
   Tailwind CDN, arbitrary-value classes, and fixed 1360px **are typically
   absent** — do not "discard" what is not there, and do not treat the
   cleaner export as a mistake. The `design backend:` line in
   `ui-context.md` tells you which one you are reading.
 
-What every backend's export shares, and what you must always replace,
+What the export shares regardless of the design backend that wrote it, and
+what you must always replace,
 because no design tool can know it:
 
 - **Dummy links** (`href="#"`) → the project's real routing.

@@ -40,7 +40,7 @@ Radius increases with surface depth — smaller for inner elements, larger for o
 
 Ordered list of the product's screens. Each row traces back to a job in
 `product-context.md` — a screen with no job is cut. This is the screen list a
-design tool (pen.dev, Figma AI) works from: tokens above say *how it looks*,
+design tool (Open Design) works from: tokens above say *how it looks*,
 this table says *what exists*.
 
 | # | Screen | One-line purpose | Job (product-context.md) |
