@@ -88,13 +88,32 @@ dipakai model local).
 
 ## 5. Nama tool yang salah — MCP lama vs MCP yang sebenarnya
 
+Diverifikasi terhadap pemasangan Windows (daemon 0.27.3) dan daemon
+Linux: MCP Open Design memiliki 22 tool — `list_projects`, `get_project`,
+`create_project`, `delete_project`, `list_files`, `get_file`,
+`get_artifact`, `create_artifact`, `write_file`, `delete_file`,
+`search_files`, `get_active_context`, `list_skills`, `list_plugins`,
+`list_agents`, `collect_brief`, `confirm_brief`, `start_run`,
+`get_run`, `cancel_run`, `get_vela_login_status`, `start_vela_login`.
+
 Jangan mencari tool `register_open_design_artifact` /
 `prepare_open_design_brief` / `check_open_design_artifact` /
-`export_open_design_artifact` / `create_open_design_design_system`.
-Itu nama dari MCP Open Design lama (legacy); MCP yang sebenarnya
-memiliki `create_artifact`, `collect_brief`, `start_run`, `get_run`,
+`export_open_design_artifact` / `create_open_design_design_system` /
+`set_active_design_system` / `list_open_design_skills`. Itu nama dari
+MCP Open Design lama (legacy); MCP yang sebenarnya memiliki
+`create_artifact`, `collect_brief`, `start_run`, `get_run`,
 `get_artifact`. `collectionId` pun tidak ada — padanannya
-`projectId`.
+`projectId`. Design system diikat lewat
+`create_project(designSystem: "<slug>")`, bukan tool terpisah.
+
+`list_skills` bisa mengembalikan `skills: []` di beberapa pemasangan
+(termasuk host Windows yang diverifikasi) — lanjut tanpa `skillId`
+(`start_run` tanpa `skill` memakai default daemon).
+
+`list_agents` mengembalikan CLI yang terdeteksi di `PATH` (`claude`,
+`opencode`, `copilot`, `byok-*`), bukan agent internal bernama
+`hermes`. `app-config.json` (`agentId`) memilih yang menjalankan
+`start_run` — jangan kirim `agent` dari skill ini.
 
 ## 6. `.od-frames/` bukan penyimpanan hasil
 

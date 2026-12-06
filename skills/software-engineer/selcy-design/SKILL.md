@@ -33,7 +33,7 @@ one chat — a mistake in one must not reach the other.
    tokens live here.
 3. The project's single design collection — the Open Design project
    (Backend C, `projectId` recorded in `ui-context.md` and
-   `design/00-kickoff.md`) or the `collectionId` (Backend B), appended to,
+   `design/00-kickoff.md`) or the `projectId` (backend B and C alike), appended to,
    never replaced.
 4. Prior `design/NN-*.md` notes — for consistency with screens already
    designed, not for re-reading the whole history.
@@ -121,11 +121,13 @@ lihat kontrak masing-masing di bawah.
 | | Backend B — Open Design (Windows) | Backend C — Open Design (Linux daemon) |
 |---|---|---|
 | Host | Windows / VS Code / opencode, MCP Open Design | Linux, daemon Open Design aktif + MCP terkoneksi |
-| Cara kerja | Hermes menulis HTML → register → check | Open Design punya **agen sendiri** (agentId `hermes`); kamu `start_run` lalu poll `get_run` |
-| Bentuk karya | satu HTML per screen, semuanya dalam satu `collectionId` | satu project OD per proyek SELCy; satu screen = satu artifact dalam project itu |
-| Untuk builder | `.open-design/NN-<slug>/exports/NN-<slug>.html` + symlink `design/NN-<slug>-ref.html` + index `design/<project>-ref.html` | symlink `design/NN-<slug>-ref.html` → artifact OD (lihat Backend C) |
-| Untuk manusia | PNG per screen, `.open-design/NN-<slug>/exports/` + symlink di `design/` | previewUrl OD + PNG bila di-export; utamanya HTML + previewUrl |
-| Pengganti koleksi tunggal | index `design/<project>-ref.html` | satu project OD berisi semua screen — itulah "file tunggal"-nya |
+| Cara kerja | Sama: `start_run` → poll `get_run` → `get_artifact`. Agen yang menulis HTML dipilih daemon (`list_agents`); di host ini `opencode` | Sama — tool MCP-nya identik, lihat B-2 |
+| Daemon HTTP | wajib hidup di port 7456, sering **tidak** otomatis menyala — lihat B-1 | biasanya sudah jalan sebagai service |
+| Bentuk karya | sama: satu project OD per proyek SELCy; satu screen = satu artifact dalam project itu | sama |
+| Untuk builder | symlink `design/NN-<slug>-ref.html` → artifact di project OD (Step C5) | sama |
+| Untuk manusia | `previewUrl` per artifact + PNG yang kamu screenshot sendiri dari previewUrl | sama |
+| Pengganti koleksi tunggal | satu project OD berisi semua screen — itulah "file tunggal"-nya | sama |
+| `skillId` | `list_skills` bisa mengembalikan `[]` — lanjut tanpa skillId (B-3) | biasaya tersedia; pilih yang bukan `stub: true` |
 | PDF | **tertunda** (lihat Backend B) | **tidak ada export PDF**; render PNG via previewUrl/browser |
 
 **Nama artifak yang diterima downstream (`/selcy-implement`,
@@ -140,10 +142,13 @@ yang sama, ditulis sekali di sini:
 - **`ui-context.md` adalah sumber kebenaran, satu arah.** Token mengalir
   `ui-context.md` → design system Open Design, tidak pernah sebaliknya.
   Kalau `ui-context.md` berubah (lewat `/selcy-sync`), design system-nya
-  dibaca ulang: di B perbarui lewat `set_active_design_system`, di C
-  pertimbangkan ulang slug katalognya.
-- **`stub: true` dilarang** — di `list_open_design_skills` (B) maupun
-  `list_skills` (C), jangan pilih entry yang `stub: true`.
+  dibaca ulang: di B maupun C, satu-satunya cara mengubahnya adalah
+  `create_project(designSystem: "<slug>")` — lihat Step C1 dan catatan
+  di akhir bagian Backend B. Tidak ada tool `set_active_design_system`.
+- **`stub: true` dilarang** — di `list_skills` (B maupun C), jangan
+  pilih entry yang `stub: true`. `list_skills` mengembalikan daftar
+  kosong di beberapa pemasangan — itu bukan error, lihat catatan di
+  bagian Backend B.
 
 ## Quality bar — the rules this skill must apply
 
@@ -217,7 +222,8 @@ blok/pola spesifiknya (mis. "awesome-design-md → pricing: kolom harga
 dengan badge populer di tengah", "animata → bento grid 2-kolom untuk
 panel antrian"). Pola ini ditulis di `design/NN-*.md` di bagian
 **Referensi yang dipakai** bersama alasannya, dan dipakai sebagai
-kerangka saat menulis prompt (backend C) atau HTML (backend B).
+kerangka saat menulis prompt untuk run (backend B dan C sama: agen OD
+yang menulis HTML).
 
 Referensi mencegah halaman "dirakit dari memori generik" — sumber utama
 AI-slop visual. Layar yang dimulai dari pola yang sudah terbukti punya
@@ -277,17 +283,19 @@ dari klien eksternal, polling, biaya, nama tool MCP, `.od-frames/`) ada
 di `references/open-design-known-gotchas.md` — baca saat backend C
 dipilih, tidak semua sekaligus.
 
-**Penting: agen OD yang men-generate, bukan kamu.** Backend B kamu
-sendiri menulis HTML-nya; backend C **berbeda**: Open Design memilik agen internal
-(`agentId: "hermes"`) yang menulis kode HTML. Tugasmu adalah menulis prompt
-yang presisi lalu poll sampai selesai — **jangan tulis HTML sendiri
-menggantikan agen OD**, karena kualitas desain datang dari pipelinenya.
-Kalaupun hasilnya kurang, iterate lewat prompt baru, bukan dengan
-menimpa file manual.
+**Penting: agen OD yang men-generate, bukan kamu.** Backend B dan C
+sama: Open Design menugaskan agen internalnya (CLI yang dipilih lewat
+`app-config.json`, di host ini `opencode` — lihat B-2) untuk menulis
+kode HTML. Tugasmu adalah menulis prompt yang presisi lalu poll sampai
+selesai — **jangan tulis HTML sendiri menggantikan agen OD**
+(`write_file`/`create_artifact` hanya untukArtifact yang sudah ada,
+bukan menulis desain baru), karena kualitas desain datang dari
+pipelinenya. Kalaupun hasilnya kurang, iterate lewat prompt baru, bukan
+dengan menimpa file manual.
 
 **Kamu adalah operator MCP, bukan desainer HTML.** Lihat Step C4 untuk
 alur lengkapnya, dan "Backend C vs B" di akhir bagian ini untuk
-hal-hal yang belum pernah ada di backend B.
+hal-hal yang berbeda antara B dan C.
 
 ### Step C0: Pastikan koneksi dan akun
 
@@ -317,9 +325,11 @@ hal-hal yang belum pernah ada di backend B.
   `balance: $0` di `get_vela_login_status` **bukan** sinyal "OD akan
   gagal di run besar". Akun daemon login itu untuk autentikasi daemon,
   bukan billing inferensi. Inferensi mengikuti model yang dikonfigurasi
-  daemon — persis seperti Hermes. OD self-hosted memang **bisa** pakai
-  model open-source atau langsung dari endpoint Hermes (agentId
-  `hermes`), tidak seperti pen.dev yang model-nya diatur vendor.
+  daemon — `agentModels.<agentId>.model` di `app-config.json`, yang
+  nilainya `default` berarti model dari CLI itu sendiri (milik engineer),
+  bukan billing Open Design. OD self-hosted memang **bisa** pakai
+  model open-source atau dari endpoint sendiri, tidak seperti pen.dev
+  yang model-nya diatur vendor.
 - Catat outputnya di `design/00-kickoff.md`.
 
 ### Step C1: Buat project (sekali per proyek SELCy)
@@ -359,34 +369,49 @@ design system terpasang (Step C3) atau akan gagal/tidak sesuai token.
 
 ### Step C3: Design system bridge (sekali per proyek)
 
-`ui-context.md` tetap sumber kebenaran, tapi backend C **tidak membuat
-design system custom** — Open Design menyediakan katalog siap pakai:
+`ui-context.md` tetap sumber kebenaran. **Tool design system-nya
+belum stabil antar versi daemon — jangan menganggap langkah ini
+otomatis.** Berikut ini diverifikasi terhadap daemon 0.27.3 di host
+Windows; di daemon versi lain mungkin berbeda, jadi uji sekali per
+pemasangan sebelum janji kepada engineer:
 
-1. `list_resources` → daftar `od://design-systems/<slug>/DESIGN.md`
-   (ratusan pilihan: `shadcn`, `vercel`, `linear-app`, `stripe`,
-   `supabase`, `minimal`, `neobrutalism`, `dashboard`, …).
-2. Baca kandidatnya dengan `read_resource("od://design-systems/<slug>/DESIGN.md")`
-   — format: warna hex, typography scale, spacing, motion, anti-pattern.
-3. Pilih slug yang paling dekat dgn `ui-context.md`. Kalau tidak ada
-   yang cocok, pilih `default` dan perjelas prompt di `start_run` dengan
-   token eksplisit (warna, font, radius) dari `ui-context.md`.
-4. Pasang saat `create_project(designSystem: "<slug>")` — **slug id
-   saja** (`linear-app`), BUKAN URI; `od://design-systems/…` ditolak
-   dengan `DESIGN_SYSTEM_NOT_FOUND`. Atau simpan untuk dikirim
-   per-run.
+- **Daftar katalog: `list_plugins`** (bukan `list_resources` — tool
+  itu tidak ada). `list_plugins` mengembalikan ratusan plugin, 
+  143 di antaranya ber-tag `design-system-*` (contoh:
+  `design-system-claude`, `design-system-airbnb`,
+  `design-system-minimal`, `design-system-neobrutalism` …). Setiap
+  entri membawa `id`, `title`, `description` (ringkasan visualnya),
+  `kind`, `tags`.
+- **Membaca detail satu design system: belum ada tool MCP-nya.**
+  `read_resource` / URI `od://design-systems/<slug>/DESIGN.md` yang
+  ditulis versi skill sebelumnya **bukan tool MCP yang ada** (daemon
+  ini hanya punya 22 tool — lihat B-3). Yang tersedia adalah
+  `description` plugin itu sendiri; baca itu sebagai ringkasan
+  visual, dan bilangkan kepada engineer kalau detail hex/typography
+  tidak bisa dibaca lewat MCP dari sini.
+- **Memasang: `create_project(designSystem: "<slug>")`.** **Peringatan
+  diverifikasi:** bug ini terjadi pada daemon 0.27.3 — setiap slug
+  (`default`, `design-system-claude`, dll.) ditolak dengan
+  `DESIGN_SYSTEM_NOT_FOUND`, meski slug itu muncul di `list_plugins`.
+  Jadi **jangan mengandalkan parameter ini sampai terverifikasi di
+  pemasangan engineer**; `create_project` tanpa `designSystem`
+  berhasil (project `designSystemId: null`), lalu setiap token
+  disebut eksplisit di setiap prompt `start_run`.
 
-Aturan: **pemilihan slug adalah keputusan engineer** — kandidat
-(dengan ringkasan warna/font) wajib disampaikan di kickoff, bukan
-dipilih diam-diam. Aturan satu arah dan follow-up `selcy-sync` ada di
-blok "Aturan yang dibagi B dan C" di atas.
+**Token eksplisit di prompt adalah cara utama dan terverifikasi.**
+Karena `ui-context.md` adalah sumber kebenaran dan memasang slug
+mayor menimpanya (token `ui-context.md` tidak dipakai agen), **kirim
+token (warna hex, font, radius) eksplisit di setiap prompt
+`start_run`**. Itu memakai token milik proyek SELCy sendiri, bukan
+token katalog siap pakai. Nyatakan ke engineer: pakai token sendiri
+(default, terverifikasi) atau pakai slug katalog (kalau `designSystem`
+bisa dipasang di pemasangan engineer — uji dulu, dan kalau slug
+terpasang, token `ui-context.md` ditimpa).
 
-**Slug menimpa token `ui-context.md`.** Begitu sebuah slug terpasang,
-agen OD membaca token dari `DESIGN.md` slug itu dan token
-`ui-context.md` tidak dipakai — keduanya tidak bisa berjalan bersama.
-Pilih satu: pakai token sendiri (jangan pasang slug, sebut token
-eksplisit di setiap prompt) atau pakai slug katalog (token mengikuti
-slug, prompt lebih pendek dan prompt cache lebih panas). Nyatakan
-pilihan ini ke engineer saat kickoff, jangan memutuskan diam-diam.
+Aturan: **pemilihan adalah keputusan engineer** — kandidat
+(dengan `description` plugin sebagai ringkasan) wajib disampaikan di
+kickoff, bukan dipilih diam-diam. Aturan satu arah dan follow-up
+`selcy-sync` ada di blok "Aturan yang dibagi B dan C" di atas.
 
 ### Step C4: Tiap screen = satu run
 
@@ -447,24 +472,53 @@ tidak boleh berubah. Setelah run sukses:
 # 1. Resolve lokasi fisik artifact. JANGAN asumsi path tetap — dapatkan
 #    dari MCP, lalu konversi ke relatif dengan python/os.path. Menghitung
 #    ../../ manual adalah sumber bug paling umum di langkah ini.
-python3 - "$PROJECT_DIR" "$ARTIFACT_PATH" "$OD_DATA_DIR" <<'PY'
+python3 - "$PROJECT_DIR" "$ARTIFACT_PATH" "$PROJECT_ID" "$OD_DATA_DIR" <<'PY'
 import os, sys
-project_dir, artifact, od_data_dir = sys.argv[1], sys.argv[2], sys.argv[3]
-target = os.path.join(od_data_dir, artifact)
-link   = os.path.join(project_dir, 'design', 'NN-<slug>-ref.html')
+project_dir, artifact, project_id, od_data_dir = sys.argv[1:5]
+
+# artifactPaths dari get_run adalah path RELATIF terhadap direktori
+# project OD, bukan terhadap OD_DATA_DIR. os.path.join(od_data_dir,
+# artifact) menghasilkan path yang tidak ada — bug nyata di versi
+# skill sebelumnya, ditemukan dari run uji di host Windows.
+resolved = None
+for base in (os.path.join(od_data_dir, "projects", project_id), od_data_dir):
+    cand = os.path.join(base, artifact)
+    if os.path.exists(cand):
+        resolved = cand
+        break
+if resolved is None:
+    sys.exit(f"artifact tidak ditemukan: {artifact} (dari get_run) tidak ada "
+             f"di {od_data_dir}/projects/{project_id} maupun {od_data_dir}. "
+             f"Jangan meneruskan symlink ke path yang tidak ada — periksa "
+             f"kembali projectId dan artifactPaths dari get_run.")
+
+link = os.path.join(project_dir, 'design', 'NN-<slug>-ref.html')
 os.makedirs(os.path.dirname(link), exist_ok=True)
 if os.path.islink(link) or os.path.exists(link):
     os.remove(link)
-os.symlink(os.path.relpath(target, os.path.dirname(link)), link)
+os.symlink(os.path.relpath(resolved, os.path.dirname(link)), link)
 print(link, '->', os.readlink(link))
 PY
 ```
+
+**`ARTIFACT_PATH` itu `get_run.artifactPaths`** — array string.
+Stringnya adalah **nama file relatif terhadap direktori project OD**
+(contoh: `"probe.html"`, `"exports/screen-03.html"`), **bukan** path
+mutlak dan **bukan** relatif terhadap `OD_DATA_DIR`. Langkah resolve
+di atas mencoba `OD_DATA_DIR/projects/<projectId>/<artifact>` dulu
+(bentuk yang diverifikasi), kemudian `OD_DATA_DIR/<artifact>` (bentuk
+beberapa versi daemon) — dan **keluar dengan error** kalau keduanya
+gagal, karena symlink ke file yang tidak ada adalah bug yang
+didiamkan.
 
 **Cara menemukan `OD_DATA_DIR`** (urutan, berhenti di yang pertama
 berhasil):
 
 1. `get_project(project: "<projectId>")` → **`resolvedDir`** (paling
-   andal; jalankan ini dulu setiap run).
+   andal; jalankan ini dulu setiap run). Path yang dikembalikan adalah
+   `<OD_DATA_DIR>/projects/<projectId>` — naik **dua** tingkat
+   (`dirname` dua kali) untuk dapatkan `OD_DATA_DIR`-nya. Naik satu
+   tingkat hanya memberi `<OD_DATA_DIR>/projects`, bukan data dir.
 2. Fallback — cari direktori project secara fisik:
    `find /root/open-design/.od "$HOME/open-design/.od" -maxdepth 3 -type d -name "<projectId>"`.
    Path bervariasi per host dan versi daemon; gunakan hanya hasil yang
@@ -489,7 +543,14 @@ Aturan:
   dan data OD beda filesystem (symlink relative tidak bisa menembus filesystem boundary) —
   tetapi wajib dicatat di `design/NN-*.md` sebagai pengecualian.
 
-### Backend C vs A/B — ringkasan anti-bingung
+### Backend C vs B — ringkasan anti-bingung
+
+Tool MCP-nya **sama** untuk B dan C (lihat B-3 untuk daftarnya).
+Perbedaannya hanya host, dan tiga hal itu sudah ditulis di bagian
+Backend B: daemon HTTP yang harus dinyalakan manual di Windows (B-1),
+`agentId` dipilih daemon dari CLI yang terdeteksi (B-2), dan
+`list_skills` yang bisa mengembalikan daftar kosong (B-3). Karena
+toolnya sama, **Step C0–C5 berlaku untuk kedua backend**.
 
 - **Tidak ada `collectionId`.** Padanannya = `projectId`. Jangan
   mencari tool `register_open_design_artifact` / `prepare_open_design_brief`
@@ -507,139 +568,126 @@ Aturan:
 
 ## Backend B — Open Design (Windows, VS Code, opencode)
 
-Backend untuk host tanpa `pen` CLI. Semua interaksi lewat tool Open
-Design (MCP — sudah terpasang di VS Code dan opencode). Lihat tabel di
-atas untuk pemetaan artifaknya; aturan di bawah adalah urutan kerjanya.
+Backend untuk host tanpa daemon Linux. Semua interaksi lewat tool MCP
+Open Design yang terdaftar di sesi ini (VS Code, opencode, atau client
+MCP lain — 22 tool, daftarnya lewat `list_projects` yang merespons).
+**Backend B dan C memakai tool MCP yang sama** — perbedaannya hanya
+bentuk host: C adalah daemon Linux yang dipasang sendiri, B adalah
+pemasangan desktop/Windows. Karena toolnya sama, urutan kerjanya pun
+sama: **Step C0–C5 berlaku untuk B dan C**, diganti satu per satu sudah
+tertuju.
 
-### Semua artifak hidup di `.open-design/`
+Bagian ini hanya menulis tiga perbedaan B yang nyata, dan satu
+kerancuan yang harus diluruskan.
 
-Open Design **hanya menampilkan artifact yang berada di dalam output
- directory-nya** (default `.open-design/`, lihat setting
-`openDesign.outputDirectory`). Artifact yang diregister di luar folder
-itu technically valid — manifest tersimpan, preview terbuka, check dan
-export jalan — **tetapi tidak muncul di history / Recents dashboard**,
-jadi engineer tidak bisa melihat, mengaudit, atau memberi komentar pada
-layar yang sudah dibuat. Ini bukan bug; ini alur yang tidak boleh
-dilewati.
+### B-1: MCP server-nya adalah proxy — daemon HTTP harus hidup
 
-Konsekuensinya: setiap screen Backend B ditulis langsung ke
-**`.open-design/NN-<slug>/NN-<slug>.html`** (entry file + manifest), dan
-export-nya ke `.open-design/NN-<slug>/exports/`. `design/` tetap
-menjadi kontrak downstream (dibaca `/selcy-implement` dan
-`/selcy-check`), yang dijaga dengan symlink — lihat bagian Export.
+`od mcp` (subcommand `mcp` dari `daemon-cli.mjs`) **bukan server
+standalone**: ia proxy ke daemon HTTP Open Design di port 7456
+(env `OD_DAEMON_URL`). Aplikasi desktop Open Design yang berjalan
+**tidak otomatis menyalakan daemon itu** —prepare Open Design sedang
+dibuka, port 7456 tetap tidak mendengarkan, dan tool MCP apa pun akan
+**hang tanpa error** (bukan gagal dengan pesan, hanya tidak pernah
+kembali). Kondisi ini sulit didiagnosis karena kelihatannya
+" MCP terpasang tapi toolnya tidak ada".
 
-### Design system bridge (sekali per proyek)
+**Cek sebelum gunakan (sekali per sesi, pertama kali skill ini dipakai
+di sesi berjalan):**
 
-`ui-context.md` adalah sumber kebenaran. Sekali, saat design kickoff:
-pindahkan tokennya (warna, font, radius) menjadi design system Open Design
-lewat `create_open_design_design_system` (name = nama proyek), lalu
-`set_active_design_system`. Setiap screen memakai design system ini —
-jangan biarkan Open Design memakai token acak. Aturan satu arah dan
-follow-up `selcy-sync` ditulis sekali di blok "Aturan yang dibagi B dan C"
-di atas.
+1. `mcp__open_design__list_projects` — harus merespons dalam hitungan
+   detik. Merespons → daemon hidup, lanjut.
+2. **Timeout / tidak kembali** → daemon tidak hidup. Jangan
+   menyalakan daemon dari dalam skill ini tanpa bilang engineer —
+   tulis satu baris perintah yang engineer jalankan sendiri:
 
-### Tiap screen = satu artifact, semuanya dalam satu collection
+   ```bash
+   # Git Bash / terminal sama yang dipakai menyalakan daemon Linux
+   "C:\Users\<user>\AppData\Roaming\Open Design\en\<id>\Open Design.exe" \
+     "C:\Users\<user>\AppData\Roaming\Open Design\launcher\channels\stable\
+namespaces\release-stable-win\versions\<versi>\payload\resources\app\
+prebundled\daemon\daemon-cli.mjs" --no-open
+   ```
 
-Aturan "satu produk = satu file" di backend B berarti: **satu
-`collectionId` per proyek** (slug, misalnya `my-screens`), dipakai
-verbatim di setiap `prepare_open_design_brief` dan
-`register_open_design_artifact`. Artifact lepas tanpa collection = artifact
-per halaman, dilarang.
+   Path panjang itu versi-spesifik — **jangan hardcode**; dapatkan dari
+   `claude mcp list` atau dari konfig MCP client yang engineer pakai
+   (entry `open-design` mencantumkan path `daemon-cli.mjs`). Log sukses:
+   `[od] listening on http://127.0.0.1:7456`.
+3. Setelah daemon hidup, ulangi `list_projects`. Kalau masih timeout,
+   stop: ini bukan kondisi yang bisa diperbaiki dari skill ini, dan
+   skill ini tidak punya hasil tanpa MCP yang merespons.
 
-Per screen:
+**Catatan untuk daemon Linux (Backend C):** daemon di host Linux
+biasanya sudah berjalan sebagai service / dijalankan engineer sekali
+sebelum sesi (itulah sebabnya Step C0 hanya memanggil MCP-nya, bukan
+menyalakan daemon). Perbedaan ini hanya di **siapa menyalakan daemon
+pertama kali**, bukan di toolnya.
 
-1. `prepare_open_design_brief` dengan `skillId` dari surface yang pas —
-   daftarnya lewat `list_open_design_skills` dengan `surface: "prototype"`
-   (mis. `od:prototype:web-prototype` untuk halaman desktop umum,
-   `od:prototype:saas-landing` untuk landing). `brief` berisi screen dari
-   `## Design Reference` + token; sertakan `collectionId`,
-   `collectionName`, `screenRole` (mis. `dashboard`), dan `screenTotal`.
-2. Tulis HTML-nya sesuai instructions yang dikembalikan, langsung ke
-   `.open-design/NN-<slug>/NN-<slug>.html` (bukan `design/` — lihat aturan
-   output directory di bawah).
-3. `register_open_design_artifact` dengan `collectionId`/`collectionName`,
-   `screenIndex` (0-based), `screenRole`, kind `prototype`, entryPath di
-   `.open-design/NN-<slug>/NN-<slug>.html`.
-4. `check_open_design_artifact` — render + preflight (overflow, kontras,
-   teks hilang, safe area). Fix setiap **error**, lihat screenshotnya
-   (balance, hierarki, area terlalu penuh/kosong), maksimal dua ronde
-   fix, lapor sisanya. **Warning kontras juga wajib diperbaiki**, bukan
-   diabaikan — lihat aturan kontras di bagian design system bridge. Ini
-   pengganti langkah "buka render PNG per frame".
-5. Ulangi per screen. Mobile 390px (dan tablet 820px bila spec minta)
-   adalah **artifact terpisah** dalam collection yang sama, `screenRole`-nya
-   `<nama>-mobile`.
+### B-2: `agentId` dipilih oleh daemon, bukan oleh skill ini
 
-Artifact dispesifikasikan dengan `screenTotal` agar `screenIndex` akurat;
-screen mobile ikut nomornya sendiri.
+`list_agents` di host Windows mengembalikan CLI yang terdeteksi di
+`PATH` (`claude`, `opencode`, `copilot`, `byok-*`) — **bukan**
+`hermes`. Itu nama CLI yang terinstall di mesin engineer, bukan
+agent internal Open Design. `app-config.json` di data dir
+(`agentId: "opencode"` di host ini) memilih agent mana yang
+menjalankan `start_run`. **Jangan pernah mengirim `agentId` ke
+`start_run` dari skill ini** — default daemon adalah keputusan
+engineer tentang CLI mana yang dipakainya, dan beberapa agent
+hanya tersedia jika runtime terdeteksi (`start_run.agent` yang
+tidak ada di `list_agents` akan gagal).
 
-### Backend B — Export — tiga artifak
+**Izin model biaya:** `app-config.json`
+`agentModels.<agentId>.model` — nilai `default` berarti ikut
+konfigurasi CLI itu sendiri (yang berarti model yang engineer
+sudah punya / langganannya sendiri, bukan billing Open Design).
+Lihat Step C0 untuk aturan membaca ini.
 
-Setelah semua screen bersih dari `check`:
+### B-3: 22 tool yang ada — dan tool yang tidak ada
 
-- **PNG per screen** — `export_open_design_artifact` format `png`, scale 2,
-  satu per screen, masuk ke `.open-design/NN-<slug>/exports/`. Inilah yang
-  dikirim ke engineer.
-- **HTML builder** — format `standalone` per screen,
-  `.open-design/NN-<slug>/exports/NN-<slug>.html`. **Nama file ikut entry
-  file** —Export selalu menulis `<nama-entry>.html`, tidak menambah `-ref`.
-  Karena entry file-nya sudah `NN-<slug>.html` (aturan folder di atas),
-  hasilnya `NN-<slug>.html` di `exports/`. Jangan harap
-  `NN-<slug>-ref.html`; symlink ke `design/` (lihat bawah) yang membawa
-  nama `-ref.html` tersebut. HTML self-contained yang render-nya persis
-  seperti prototipe. Ini kontrak visual builder — struktur dan token,
-  bukan kode untuk dicopy.
-- **Index** — `design/<project>-ref.html`, satu halaman sederhana yang
-  me-link setiap `-ref.html` + PNG dari **semua** screen yang sudah jadi
-  (semua fitur, bukan cuma run ini). Ditulis ulang setiap run agar tetap
-  jadi peta isi — peran yang sama dengan index `design/<project>-ref.html`.
+Daftar tool MCP Open Design yang sebenarnya (diverifikasi terhadap
+pemasangan Windows dan daemon Linux):
 
-Backend B saat ini **tidak export PDF** (lihat tabel). Kalau engineer
-meminta satu PDF berisi semua halaman, catat sebagai permintaan tertunda
-di `design/NN-*.md` — bukan alasan memblokir run.
+`list_projects`, `get_project`, `create_project`, `delete_project`,
+`list_files`, `get_file`, `get_artifact`, `create_artifact`,
+`write_file`, `delete_file`, `search_files`, `get_active_context`,
+`list_skills`, `list_plugins`, `list_agents`, `collect_brief`,
+`confirm_brief`, `start_run`, `get_run`, `cancel_run`,
+`get_vela_login_status`, `start_vela_login`.
 
-### Symlink: jembatan ke `design/` (wajib setiap export)
+**Tool yang dirujuk versi lama skill ini dan TIDAK ADA:**
+`register_open_design_artifact`, `prepare_open_design_brief`,
+`check_open_design_artifact`, `export_open_design_artifact`,
+`create_open_design_design_system`, `set_active_design_system`,
+`list_open_design_skills`. Itu nama MCP legacy Open Design —
+versi skill sebelumnya menulis urutan kerja Backend B seakan-akan
+tool itu ada. **Mengikuti urutan itu di MCP yang sekarang adalah
+kesalahan yang tidak akan tebakan: setiap langkah gagal sebagai
+"tool not found", dan tidak ada `collectionId` untuk
+menggantinya.** Padanannya `projectId` (lihat Step C1).
 
-`/selcy-implement` dan `/selcy-check` membaca `design/` — itu kontrak
-yang tidak boleh berubah. Solusinya **bukan** menduplikasi file (dua
-copy PNG jalan terpisah dan bisa drift — copy pertama jadi basi saat
-re-export), tapi symlink:
+**`list_skills` mengembalikan `skills: []` di beberapa pemasangan**
+(termasuk host Windows ini) — bukan error, bukan berarti skill
+tidak mendukung apa pun. Lanjutkan tanpa `skillId`
+(`start_run` tanpa `skill` memakai default daemon).
 
-```bash
-# Linux / macOS (Git Bash di Windows)
-ln -s ../../.open-design/NN-<slug>/exports/NN-<slug>.html design/NN-<slug>-ref.html
-ln -s ../../.open-design/NN-<slug>/exports/NN-<slug>.png      design/NN-<slug>.png
+### B-4: `design system` — tidak ada tool terpisah
 
-# Windows native (butuh hak symlink — cmd mklink, BUKAN PowerShell
-# New-Item yang juga butuh Developer Mode)
-cmd /c mklink "design\NN-<slug>-ref.html" "..\.open-design\NN-<slug>\exports\NN-<slug>.html"
-cmd /c mklink "design\NN-<slug>.png"      "..\.open-design\NN-<slug>\exports\NN-<slug>.png"
-```
-
-Aturan:
-
-- **Dibuat sekali, per artifact, tepat setelah export** — jangan
-  ditunda ke akhir run. Kalau symlink sudah ada dari run sebelumnya,
-  lewati (re-export overwrites the target file, link tetap).
-- **Absolute path tidak boleh** — symlink absolute tidak portabel antar
-  mesin engineer. Selalu relative dari `design/`. (Catatan: bahkan link
-  absolute tetap bisa dibaca reader, tapi anggap sebagai bug.)
-- **PowerShell `New-Item -ItemType SymbolicLink` gagal tanpa Developer
-  Mode**, bahkan kalau `cmd /c mklink` di mesin yang sama berhasil. Kalau
-  `mklink` juga gagal (akun tanpa hak symlink), masuk fallback.
-- **Fallback kalau symlink ditolak** (host tanpa Developer Mode/hak
-  admin di Windows): tulis `design/NN-<slug>-ref.html` sebagai file
-  asli (copy), dan catat di `design/NN-*.md` bahwa artifak itu bukan
-  link — supaya engineer tanda tangan drift-nya, dan `progress-tracker.md`
-  perlu diupdate saat re-export.
-- `design/NN-<slug>.md` selalu file asli, bukan symlink.
+`create_project(designSystem: "<slug>")` satu-satunya cara untuk
+mengikat project ke design system. **Tidak ada
+`create_open_design_design_system` dan tidak ada
+`set_active_design_system`** — design system dipilih saat project
+dibuat, dan kalau `ui-context.md` berubah, perubahan itu
+ditangani dengan project baru atau ditanggung sebagaimana adanya
+(catat di `design/00-kickoff.md` bahwa design system project
+lebih tua dari token sekarang — sebuah **keterbukaan, bukan
+ganti diam-diam**). Ikat sekali per proyek SELCy, samen dengan
+Step C1.
 
 ## Output: `design/NN-<nama>.md`
 
 Backend-neutral. Isi minimum setiap run:
 
 - **Frame index**: frame id + nama + breakpoint yang dibuat run ini
-  (backend B: `screenIndex` + `collectionId` + `screenRole`)
+  (`artifactCount` + `artifactPaths` + `deliverableEntryFile` dari `get_run`)
 - **Token yang dipakai**: warna (hex), font, radius — disalin dari
   `ui-context.md` atau diumumkan kalau baru (lalu `ui-context.md`
   diperbarui lewat `/selcy-sync`, bukan di sini diam-diam)
@@ -650,12 +698,12 @@ Backend-neutral. Isi minimum setiap run:
 - **Referensi yang dipakai**: minimal satu pola dari referensi (nama repo + blok/pola + alasan) — lihat "Referensi adalah input, bukan pelarian"
 - **State yang tidak digambarkan**: loading/error/empty — dari mana
   (ui-context.md default)
-- **Lokasi artifak backend B**: `.open-design/NN-<slug>/exports/NN-<slug>.png`
-  + `.../NN-<slug>.html` + symlink `design/NN-<slug>-ref.html` + index
-  `design/<project>-ref.html`.
-- **Lokasi artifak backend C**: `projectId` + `artifactPaths` +
-  `previewUrl` (dari `get_run`), `artifactRef` (projectId + entryFile),
-  symlink `design/NN-<slug>-ref.html` → file di project OD.
+- **Lokasi artifak** (backend B dan C sama): `projectId` +
+  `artifactPaths` + `deliverableEntryFile` + `previewUrl` (dari
+  `get_run`), `artifactRef` (projectId + entryFile), symlink
+  `design/NN-<slug>-ref.html` → file fisik di project OD. PNG per
+  screen bukan output MCP — lihat "Screenshot artifak" untuk cara
+  membuatnya dari `previewUrl`.
 
 File ini adalah apa yang `/selcy-implement` baca sebagai kontrak visual,
 bersama `-ref.html`.
@@ -774,8 +822,9 @@ Semua layar selesai, engineer melihatnya **bersama-sama, sekali**:
 - **Screenshot per artifak** (lihat "Screenshot artifak" di bawah):
   satu `design/NN-<slug>.png` per layar produk, path-nya satu per
   baris, supaya engineer melihat prototype sebagai gambar, bukan cuma
-  path HTML. Backend B sering sudah menghasilkannya; backend C harus
-  dibuat.
+  path HTML. Backend B dan C sama: MCP tidak menghasilkan PNG per
+  screen (tidak ada `export_open_design_artifact`), jadi screenshot
+  dibuat dari `previewUrl` — lihat "Screenshot artifak".
 - Pengingat pertukaran: layar-layar ini merefleksikan spec, bukan
   perilaku yang sudah dibangun, dan setiap fitur yang build-nya
   mengubah data model bisa membatalkan layar setelahnya.
@@ -797,11 +846,15 @@ berkata designed.
 Lengkapilah setiap handoff design (Step 4 per-fitur, Step F4 mode full)
 dengan satu PNG per layar produk — `design/NN-<slug>.png`. Deliverable
 design adalah visual; path HTML saja tidak memperlihatkan hasilnya ke
-engineer. `od export --format image` bawaan Open Design hanya jalan di
-desktop runtime, jadi jangan andalkan itu di server headless.
+engineer. **MCP Open Design tidak memiliki tool export PNG** (tidak ada
+`export_open_design_artifact` — itu nama legacy, lihat B-3), jadi
+screenshot selalu dibuat sendiri di kedua backend. `od export --format
+image` bawaan Open Design hanya jalan di desktop runtime, jadi jangan
+andalkan itu di server headless.
 
-**Backend C (Open Design):** artifaknya adalah HTML di luar repo
-(`.od/projects/…` via symlink). Screenshot sendiri:
+**Backend B dan C (Open Design):** artifaknya adalah HTML di luar repo
+project SELCy (di `resolvedDir` project OD, via symlink ke `design/`).
+Resolve path fisiknya (Step C5), lalu screenshot sendiri:
 
 ```
 /root/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome \
@@ -829,9 +882,9 @@ baru.
   ketersediaan** (lihat "The backend, and how to pick it"), usulkan default,
   tanyakan engineer, lalu tulis baris `design backend:`-nya. Lanjut dengan
   backend yang tercatat.
-- Karya produk belum ada (backend B: `collectionId` terdaftar; backend
-  C: `projectId` terdaftar di `ui-context.md`) → ini run pertama: jalankan
-  **design kickoff** (lihat bawah), bukan desain fitur.
+- Karya produk belum ada (`projectId` terdaftar di `ui-context.md`
+  — backend B dan C sama, tidak ada `collectionId`) → ini run pertama:
+  jalankan **design kickoff** (lihat bawah), bukan desain fitur.
 - Karya sudah ada → desain fitur (Step 2).
 
 ### Step 1: Design kickoff (sekali per proyek)
@@ -844,14 +897,17 @@ Sekali, setelah `/selcy-sdd` selesai dan sebelum fitur UI pertama:
    jawabannya; jangan menimpa tanpa `/selcy-sync`. Belum ada? Keputusan
    identitas ini yang mengisinya, sekali, lewat engineer.
 2. Baca `context/ui-context.md` — ambil token (warna, font, radius) sebagai
-   dasar design system Open Design (backend B: `set_active_design_system`;
-   backend C: lihat "Design system bridge" di kontrak masing-masing).
-3. Buat karya produk tunggal — **satu project OD** (backend C) atau satu
-   `collectionId` (backend B) — dengan shell navigasi (header, sidebar,
-   bottom-nav mobile) layar pertama, plus katalog komponen dasar (tombol,
-   input, badge, card) sesuai token. Karya inilah pengganti "satu `.pen`"
-   versi skill ini: semua layar produk berikutnya menempel ke sini, tidak
-   pernah diganti.
+   dasar design system Open Design (backend B dan C: ikat lewat
+   `create_project(designSystem: "<slug>")` sekali per proyek — lihat
+   Step C1 dan B-4; tidak ada tool `set_active_design_system`).
+3. Buat karya produk tunggal — **satu project OD** (backend B dan C:
+   `create_project` sekali per proyek SELCy, lihat Step C1) — dengan
+   shell navigasi (header, sidebar, bottom-nav mobile) layar pertama,
+   plus katalog komponen dasar (tombol, input, badge, card) sesuai
+   token. Karya inilah pengganti "satu `.pen`" versi skill ini: semua
+   layar produk berikutnya menempel ke sini, tidak pernah diganti.
+   **Tidak ada `collectionId`** — itu nama MCP legacy; padanannya
+   `projectId` (lihat B-3).
 4. Export PNG kickoff, kirim ke engineer untuk persetujuan **sebelum**
    fitur pertama dibangun. Design system adalah kontrak; mengubahnya
    setelah 10 frame ada adalah pekerjaan besar.
@@ -861,13 +917,15 @@ Sekali, setelah `/selcy-sdd` selesai dan sebelum fitur UI pertama:
    dipakai sebagai ciri. Bagian ini ditulis sekali dan dipakai sebagai
    acuan setiap layar berikutnya.
 
-**Backend B:** ganti langkah 1–3 dengan **design system bridge**
-(`create_open_design_design_system` + `set_active_design_system` dari
-`ui-context.md`, lihat bagian Backend B), dan catat `collectionId` proyek
-di `design/00-kickoff.md`. Tidak ada frame `00 · Panduan` — peran index
-dipegang `design/<project>-ref.html`. Langkah 4 (PNG + persetujuan)
-tetap: ekspor PNG screen kickoff (shell navigasi saja) sebelum fitur
-pertama dibangun.
+**Backend B:** ganti langkah 1–3 dengan **Step C0–C3** (alurnya sama
+untuk B dan C — lihat B-1 sampai B-4: cek daemon HTTP hidup, `create_project`
+dengan `designSystem` dari token `ui-context.md`, catat `projectId` di
+`ui-context.md` dan `design/00-kickoff.md`). Tidak ada frame
+`00 · Panduan` — peran index dipegang `design/<project>-ref.html`.
+Langkah 4 (persetujuan) tetap: kirim `previewUrl` + `agentMessage`
+run kickoff (shell navigasi saja) ke engineer sebelum fitur pertama
+dibangun — bukan PNG, karena MCP tidak menghasilkan PNG per screen
+(lihat "Screenshot artifak").
 
 **Backend C:** ganti langkah 1–3 dengan **Step C0–C3**: cek koneksi MCP
 + akun (sampaikan plan/balance ke engineer), `create_project` (catat
@@ -948,25 +1006,24 @@ ada PNG wajib — persetujuan lewat previewUrl.
    Grep dilakukan pada source HTML artifact / render PNG;
    kategori ini hanya cek struktur, warna ekstra (mis. gradien ungu
    default) baru kelihatan di screenshot.
-   Backend B: aturan ini diterapkan ke HTML yang kamu tulis sendiri
-   sebelum `check_open_design_artifact` — `check` hanya cari yang
-   mekanis (overflow/kontras), bukan kualitas kualitatif.
-   Backend C: grep artifact setelah `get_run` sukses, lalu tegakkan
-   pelanggaran lewat `start_run` baru yang menunjuk pelanggaran tepat
-   (seperti Step C4 butir 1). **Jangan edit HTML-nya sendiri** —
-   kontrak "agen OD yang men-generate" tetap berlaku.
+   Backend B dan C sama: grep artifact setelah `get_run` sukses
+   (dapat source-nya lewat `get_artifact`), lalu tegakkan pelanggaran
+   lewat `start_run` baru yang menunjuk pelanggaran tepat (seperti
+   Step C4 butir 1). **Jangan edit HTML-nya sendiri** — kontrak "agen
+   OD yang men-generate" tetap berlaku. Tidak ada
+   `check_open_design_artifact` (MCP legacy) yang melakukan preflight
+   mekanis untuk kamu; gate ini adalah preflight itu.
 6. **Verifikasi inkonsistensi**: buka render PNG per frame, bandingkan
    field/komponen yang sama antar breakpoint. Resolve sebelum export.
-   (Backend B: ini dijalankan `check_open_design_artifact` per artifact,
-   termasuk screenshot dan preflight. Backend C: baca `agentMessage` +
-   `previewUrl` dari `get_run` untuk mengecek hasil tiap run; kalau
-   perlu, iterate dengan prompt baru — jangan edit HTML-nya sendiri.)
-7. Export PNG per frame + `-ref.html` (html-tailwind/html-css sesuai stack).
-   (Backend B: tiga artifak di bagian Backend B — PNG per screen, `-ref.html`
-   per screen, index. Semua di `.open-design/NN-<slug>/exports/` kecuali
-   index, lalu symlink ke `design/`. Backend C: artifact sudah ditulis
-   agen OD ke `artifactPaths`; tugasmu hanya symlink ke `design/` —
-   lihat Step C5.)
+   (Backend B dan C sama: baca source lewat `get_artifact` dan
+   `agentMessage` + `previewUrl` dari `get_run` untuk mengecek hasil
+   tiap run; buka `previewUrl` di browser untuk lihat render aktual di
+   tiap breakpoint. Kalau perlu, iterate dengan prompt baru — jangan
+   edit HTML-nya sendiri.)
+7. Symlink `-ref.html` (backend B dan C): artifact sudah ditulis agen OD
+   ke project OD-nya — tugasmu hanya symlink ke `design/` (lihat Step C5).
+   PNG per frame tidak di-export MCP; lihat "Screenshot artifak" untuk
+   cara membuatnya dari `previewUrl` saat dibutuhkan.
 8. Update index
    `design/<project>-ref.html` (backend B/C) agar tetap menjadi indeks yang
    akurat.
@@ -1008,10 +1065,10 @@ hasil berubah menjadi pertanyaan tentang mengapa skill melompat ke depan.
 
 ## What this skill never does
 
-- Never membuat artifact per halaman di luar karya tunggal — satu produk,
-   satu karya (Backend
-  B: satu `collectionId`, tidak pernah artifact lepas. Backend C: satu
-  `projectId`, tidak pernah project OD lepas per screen.)
+- Never membuat artifact per halaman di luar karya tunggal — satu
+  produk, satu karya: **satu `projectId`** (backend B dan C sama),
+  tidak pernah project OD lepas per screen. Tidak ada
+  `collectionId`.
 - Never membiarkan Open Design memakai token acak — selalu lewat design
   system yang dibangun dari `ui-context.md` (backend B) atau design
   system slug OD yang dipilih bersama engineer (backend C).
@@ -1021,10 +1078,11 @@ hasil berubah menjadi pertanyaan tentang mengapa skill melompat ke depan.
   (atau copy fallback yang dicatat), tidak pernah artifact asli. Backend
   C: artifact ditulis agen OD ke project OD-nya — kamu tidak pernah
   menulis artifact ke `design/` selain via symlink.
-- Never menulis HTML sendiri di backend C — itu pekerjaan agen OD
-  (agentId `hermes`). Kamu `start_run` + poll + baca hasil. Menimpa
-  hasil dengan `write_file`/`create_artifact` adalah pelanggaran kontrak
-  pipeline OD dan menghancurkan kualitas desain.
+- Never menulis HTML sendiri di backend B maupun C — itu pekerjaan
+  agen OD (agentId dari `list_agents`, dipilih daemon). Kamu
+  `start_run` + poll + baca hasil. Menimpa hasil dengan
+  `write_file`/`create_artifact` adalah pelanggaran kontrak pipeline OD
+  dan menghancurkan kualitas desain.
 - Never melanjutkan saat frame kontradiktif — resolve di sini, bukan di build.
 - Never mengABAIKAN quality bar (antislop, aksesibilitas, touch target).
 - Never mengedit `ui-context.md` langsung — perubahan token adalah

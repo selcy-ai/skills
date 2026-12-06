@@ -126,7 +126,7 @@ When a feature card lands in `done`:
 4. Unsilence the chain: unblock the child cards whose dependency just
    completed, or the board sits idle with everything `blocked` and one card
    `done`.
-4. Say state, not ETA: what phase the next feature is in, what is committed,
+5. Say state, not ETA: what phase the next feature is in, what is committed,
    what is in flight. A duration estimate expires; the state does not.
 
 ## The hallucinated commit
