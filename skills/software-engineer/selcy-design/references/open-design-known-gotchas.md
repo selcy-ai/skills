@@ -113,7 +113,8 @@ MCP Open Design lama (legacy); MCP yang sebenarnya memiliki
 `list_agents` mengembalikan CLI yang terdeteksi di `PATH` (`claude`,
 `opencode`, `copilot`, `byok-*`), bukan agent internal bernama
 `hermes`. `app-config.json` (`agentId`) memilih yang menjalankan
-`start_run` — jangan kirim `agent` dari skill ini.
+`start_run` — **default: jangan kirim `agent` dari skill ini.**
+Pengecualian: `AGENT_AUTH_REQUIRED` (lihat bagian 7).
 
 ## 6. `.od-frames/` bukan penyimpanan hasil
 
@@ -121,3 +122,51 @@ Folder `.od-frames/` di project OD berisi template frame kosong
 (`android.html`, `iphone.html`, `neutral.html`, `layout.css`) —
 bukan preview bawaan artifact yang sudah dibuat. Jangan mengharapkan
 PNG artifact di sana; screenshot sendiri.
+
+## 7. `AGENT_AUTH_REQUIRED` — agent pilihan daemon tidak ter-autentikasi
+
+Terkadang daemon memilih CLI yang `start_run`-nya langsung gagal:
+
+```
+status: "failed"
+errorCode: "AGENT_AUTH_REQUIRED"
+failureCategory: "auth"
+failureAction: "login"
+retryable: false
+agentId: "claude"
+```
+
+Penyebab (terverifikasi daemon 0.27.3 host Windows): CLI `claude`
+memakai custom Anthropic endpoint yang belum ter-autentikasi;
+pesan inner agent: *"Not logged in · Please run /login"*.
+`retryable: false` — memperbaiki prompt tidak menolong.
+
+**Jalan yang terbukti:** `start_run` ulang dengan `agent:
+"<agent lain dari list_agents>"` (di host ini `opencode` berhasil).
+Daemon menerima parameter `agent` dan meng-override pilihan
+`app-config.json`. Permintaan `agent` yang tidak ada di
+`list_agents` akan ditolak daemon.
+
+## 8. `get_artifact` butuh `entry:`; `entry_missing` bukan kegagalan run
+
+Dua fakta yang berpasangan (diverifikasi daemon 0.27.3 host Windows):
+
+1. **Daemon tidak memelihara `metadata.entryFile`** untuk artifact
+   yang ditulis agen. `get_project` mengembalikan `entryFile: null`
+   pada project multi-artifact yang sehat — konstan, bukan error.
+   Konsekuensi: `get_artifact(project: ...)` **tanpa `entry:`**
+   gagal: *"no entry file: pass entry=\"...\" or set the project's
+   metadata.entryFile"*. Selalu kirim `entry:` — nilainya dari
+   `get_run.artifactPaths[0]` run terbaru.
+2. **`deliverableValidation: "entry_missing"` pada run sukses
+   bukan kegagalan.** Terjadi saat run menulis screen **kedua** ke
+   project yang sudah punya artifact — tidak ada entry tunggal.
+   Penanda sukses yang benar: `status: "succeeded"` +
+   `artifactPaths` berisi file yang diminta + file itu ada di
+   `resolvedDir`. Jangan mengira run gagal dan memulai `start_run`
+   baru — artifact-nya sudah ada.
+
+Kombinasi tipikal: run ke N di project multi-screen →
+`deliverableValid: false` + `entry_missing` + `agentMessage`
+menyebutkan file yang ditulis. Itu keadaan normal, lanjut ke
+Step C5.

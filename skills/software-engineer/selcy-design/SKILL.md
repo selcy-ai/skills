@@ -121,7 +121,7 @@ lihat kontrak masing-masing di bawah.
 | | Backend B — Open Design (Windows) | Backend C — Open Design (Linux daemon) |
 |---|---|---|
 | Host | Windows / VS Code / opencode, MCP Open Design | Linux, daemon Open Design aktif + MCP terkoneksi |
-| Cara kerja | Sama: `start_run` → poll `get_run` → `get_artifact`. Agen yang menulis HTML dipilih daemon (`list_agents`); di host ini `opencode` | Sama — tool MCP-nya identik, lihat B-2 |
+| Cara kerja | Sama: `start_run` → poll `get_run` → `get_artifact(entry:)`. Agen yang menulis HTML dipilih daemon (`list_agents`); bila `AGENT_AUTH_REQUIRED`, override dengan `agent:` (B-2) | Sama — tool MCP-nya identik, lihat B-2 |
 | Daemon HTTP | wajib hidup di port 7456, sering **tidak** otomatis menyala — lihat B-1 | biasanya sudah jalan sebagai service |
 | Bentuk karya | sama: satu project OD per proyek SELCy; satu screen = satu artifact dalam project itu | sama |
 | Untuk builder | symlink `design/NN-<slug>-ref.html` → artifact di project OD (Step C5) | sama |
@@ -284,11 +284,12 @@ di `references/open-design-known-gotchas.md` — baca saat backend C
 dipilih, tidak semua sekaligus.
 
 **Penting: agen OD yang men-generate, bukan kamu.** Backend B dan C
-sama: Open Design menugaskan agen internalnya (CLI yang dipilih lewat
-`app-config.json`, di host ini `opencode` — lihat B-2) untuk menulis
+sama: Open Design menugaskan agen internalnya (CLI yang dipilih
+daemon dari `app-config.json` `agentId` — **pilihan itu bisa berubah
+antar host dan bisa gagal autentikasi; lihat B-2**) untuk menulis
 kode HTML. Tugasmu adalah menulis prompt yang presisi lalu poll sampai
 selesai — **jangan tulis HTML sendiri menggantikan agen OD**
-(`write_file`/`create_artifact` hanya untukArtifact yang sudah ada,
+(`write_file`/`create_artifact` hanya untuk artifact yang sudah ada,
 bukan menulis desain baru), karena kualitas desain datang dari
 pipelinenya. Kalaupun hasilnya kurang, iterate lewat prompt baru, bukan
 dengan menimpa file manual.
@@ -455,6 +456,19 @@ Loop per screen dari `## Design Reference`:
    itu sampai benar-benar terminal. Jangan mengira run pertama gagal
    dan memulai `start_run` baru — akan menggandakan pekerjaan dan
    merusak rantai percakapan.
+   **Kasus khusus project multi-screen**: `status: "succeeded"` +
+   `artifactPaths` berisi file, tapi `deliverableValid: false` dan
+   `deliverableValidation: "entry_missing"` — itu **bukan kegagalan
+   run**. Daemon tidak memelihara satu `entryFile` project untuk
+   artifact yang ditulis agen (`get_project` mengembalikan
+   `entryFile: null` pada project multi-artifact yang sehat —
+   konstan, bukan error). Yang terjadi: run ini menulis screen
+   **kedua** ke project yang sudah punya artifact lain, sehingga
+   tidak ada satu entry tunggal. **Yang menentukan sukses adalah
+   `status: "succeeded"` + `artifactPaths` berisi file yang
+   diminta + file itu ada di `resolvedDir`** — bukan
+   `deliverableValid`. Ambil entry file dari `artifactPaths` run
+   ini (lihat B-3 untuk konsekuensi `get_artifact`).
 5. Mobile 390px adalah **run terpisah** dalam project yang sama, dengan
    prompt eksplisit "versi mobile, 390px, dari screen <nama>".
 
@@ -622,18 +636,48 @@ sebelum sesi (itulah sebabnya Step C0 hanya memanggil MCP-nya, bukan
 menyalakan daemon). Perbedaan ini hanya di **siapa menyalakan daemon
 pertama kali**, bukan di toolnya.
 
-### B-2: `agentId` dipilih oleh daemon, bukan oleh skill ini
+### B-2: `agentId` — default daemon, fallback wajib kalau auth gagal
 
 `list_agents` di host Windows mengembalikan CLI yang terdeteksi di
 `PATH` (`claude`, `opencode`, `copilot`, `byok-*`) — **bukan**
 `hermes`. Itu nama CLI yang terinstall di mesin engineer, bukan
 agent internal Open Design. `app-config.json` di data dir
-(`agentId: "opencode"` di host ini) memilih agent mana yang
-menjalankan `start_run`. **Jangan pernah mengirim `agentId` ke
-`start_run` dari skill ini** — default daemon adalah keputusan
-engineer tentang CLI mana yang dipakainya, dan beberapa agent
-hanya tersedia jika runtime terdeteksi (`start_run.agent` yang
-tidak ada di `list_agents` akan gagal).
+memilih agent mana yang menjalankan `start_run`.
+
+**Default: jangan kirim `agent` ke `start_run`.** Pilihan daemon
+adalah keputusan engineer tentang CLI mana yang dipakainya.
+**Tapi ada satu pengecualian yang terverifikasi secara empiris
+(daemon 0.27.3, host Windows — lihat `references/open-design-known-gotchas.md`):**
+
+Bila `get_run` mengembalikan:
+
+```
+status: "failed"
+errorCode: "AGENT_AUTH_REQUIRED"
+failureCategory: "auth"
+failureAction: "login"
+retryable: false
+agentId: "claude"
+```
+
+…agent pilihan daemon (di sini `claude`) **tidak ter-autentikasi**
+terhadap endpoint Anthropic custom yang dipakai CLI itu — pesan
+inner agent: "Not logged in · Please run /login". Run langsung
+gagal; `retryable: false` berarti prompt yang diperbaiki tidak
+akan menolong. **Satu-satunya pemulihan yang terverifikasi:
+kirim `agent: "opencode"` (atau agent lain dari `list_agents`
+yang autentikasinya sehat) ke `start_run`.** Daemon menerima
+parameter itu dan meng override pilihan `app-config.json`.
+
+Urutan yang benar:
+
+1. `start_run` **tanpa** `agent` (hormati default daemon).
+2. Kalau `get_run` → `AGENT_AUTH_REQUIRED`: `start_run` ulang
+   dengan `agent: "<entry dari list_agents yang bukan agent yang
+   gagal>"`, `requestId` baru, prompt yang sama.
+3. Kalau masih gagal dengan agent kedua: laporkan ke engineer —
+   ini masalah autentikasi CLI di mesinnya, bukan masalah prompt.
+   **Jangan loop ke agent ketiga.**
 
 **Izin model biaya:** `app-config.json`
 `agentModels.<agentId>.model` — nilai `default` berarti ikut
@@ -652,6 +696,23 @@ pemasangan Windows dan daemon Linux):
 `list_skills`, `list_plugins`, `list_agents`, `collect_brief`,
 `confirm_brief`, `start_run`, `get_run`, `cancel_run`,
 `get_vela_login_status`, `start_vela_login`.
+
+**`get_artifact` butuh `entry:` eksplisit.** Daemon tidak
+memelihara `metadata.entryFile` untuk artifact yang ditulis agen
+(diverifikasi: `get_project` mengembalikan `entryFile: null` pada
+project multi-artifact yang sehat — ini konstan, bukan kondisi
+error). Memanggil `get_artifact(project: "<projectId>")` tanpa
+`entry:` gagal: *"no entry file: pass entry=\"...\" or set the
+project's metadata.entryFile"*. Bentuk yang benar:
+
+```
+get_artifact(project: "<projectId>", entry: "<entryFile>")
+```
+
+`<entryFile>` diambil dari `get_run.artifactPaths[0]` run yang
+baru saja selesai — itu path relatif terhadap direktori project,
+sekaligus nama file entry-nya. **Jangan ambil dari `get_project`
+(mungkin `null`); selalu dari `get_run`.**
 
 **Tool yang dirujuk versi lama skill ini dan TIDAK ADA:**
 `register_open_design_artifact`, `prepare_open_design_brief`,
