@@ -365,8 +365,13 @@ umum (verifikasi id di host-mu karena bisa berubah):
 | Data-viz berat | `d3-visualization`, `data-report` |
 | Clone tampilan eksisting | `web-clone` |
 
-Setiap skill punya `designSystemRequired` — kalau `true`, run butuh
-design system terpasang (Step C3) atau akan gagal/tidak sesuai token.
+Setiap skill punya flag `designSystemRequired`. **Diverifikasi pada
+daemon Linux (A/B run, Des 2026): flag `true` tidak menahan run.**
+`start_run(skill: "frontend-design")` — skill dengan
+`designSystemRequired: true` — pada project `designSystemId: null`
+berhasil: `status: "succeeded"`, artifact lahir, token eksplisit di
+prompt diikuti 100%. Jadi flag itu **syarat lembut, bukan gate**:
+prompt eksplisit token tetap cara utama (lihat Step C3).
 
 ### Step C3: Design system bridge (sekali per proyek)
 
@@ -948,6 +953,10 @@ Resolve path fisiknya (Step C5), lalu screenshot sendiri:
   --window-size=1360,900 --screenshot=design/NN-<slug>.png \
   file://<realpath artifact html>
 ```
+
+Windows — path ekuivalennya (diverifikasi di host Windows):
+`C:\Users\<user>\AppData\Local\ms-playwright\chromium-1248\chrome-win64\chrome.exe`
+— flag sama, `--screenshot` terima path Windows biasa.
 
 Atau binary chromium headless manapun yang terpasang (`chromium`,
 `headless-shell`). Gunakan ukuran jendela dari spec (default 1360×900).
