@@ -522,8 +522,21 @@ link = os.path.join(project_dir, 'design', 'NN-<slug>-ref.html')
 os.makedirs(os.path.dirname(link), exist_ok=True)
 if os.path.islink(link) or os.path.exists(link):
     os.remove(link)
-os.symlink(os.path.relpath(resolved, os.path.dirname(link)), link)
-print(link, '->', os.readlink(link))
+target = None
+try:
+    target = os.path.relpath(resolved, os.path.dirname(link))
+except ValueError:
+    # Windows lintas drive (C: vs D:) — relpath tidak mungkin.
+    # Ini pengecualian yang didokumentasikan di aturan di bawah:
+    # fallback absolute path, wajib dicatat di design/NN-*.md.
+    target = resolved
+os.symlink(target, link)
+kind = 'relative' if target != resolved else 'ABSOLUTE (fallback lintas drive)'
+print(link, '->', os.readlink(link), ' [%s]' % kind)
+if kind.startswith('ABSOLUTE'):
+    print('WARNING: symlink absolute lintas drive — catat pengecualian ini')
+    print('di design/NN-<slug>.md (lihat aturan "Absolute path dibolehkan')
+    print('sebagai fallback" di bawah).')
 PY
 ```
 
