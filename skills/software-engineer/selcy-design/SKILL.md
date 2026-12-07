@@ -448,14 +448,26 @@ Loop per screen dari `## Design Reference`:
    sampaikan ke engineer. Kalau `failed`, lihat `failureCategory` /
    `failureAction`; coba ulang dgn prompt yang diperbaiki (paling banyak
    2 ronde), lalu laporkan jika masih gagal.
-   **Kasus khusus `route: "full_plan"`**: OD menjalankan rencana
-   2-run. Run pertama sukses tapi `artifactCount: 0` dan
-   `deliverableValidation: "no_artifact"` — itu **bukan kegagalan**.
-   `strategyTask` memuat `nextRunId`, dan `display.runIds` menambah satu
-   run lagi (`inputStage: "production"`). Lanjutkan poll ke runId baru
-   itu sampai benar-benar terminal. Jangan mengira run pertama gagal
-   dan memulai `start_run` baru — akan menggandakan pekerjaan dan
-   merusak rantai percakapan.
+   **Kasus khusus `strategyTask.route: "full_plan"`** — diverifikasi
+   pada daemon Linux (source install, od-next-strategy v3.3.8):
+   `route: "full_plan"` adalah **label kebijakan plugin strategi,
+   bukan janji 2-run.** Run biasa yang langsung menghasilkan artifact
+   dalam satu run membawa `route: "full_plan"` dengan
+   `inputStage: "request"`, `display.runIds` berisi **satu** run,
+   `settlementReason: "ended"`, `executionIntent: "produce"`, dan
+   `deliverableValid: true`. **Jangan menganggap `route:
+   "full_plan"` berarti ada run kedua yang harus ditunggu.**
+
+   Kapan 2-run benar-benar terjadi: `display.runIds` memiliki **dua**
+   entri dan `display.currentRunId` berpindah ke runId baru
+   (`inputStage: "production"`). Run pertama biasanya `artifactCount:
+   0` + `deliverableValidation: "no_artifact"` — itu **bukan
+   kegagalan**. Lanjutkan poll ke runId baru itu sampai terminal.
+   Jangan memulai `start_run` baru — akan menggandakan pekerjaan dan
+   merusak rantai percakapan. Tanda yang **salah**: `route:
+   "full_plan"` sebatas sendiri; yang benar adalah **pasangan**
+   `display.runIds` panjangnya > 1 dan `artifactCount: 0` di run
+   pertama.
    **Kasus khusus project multi-screen**: `status: "succeeded"` +
    `artifactPaths` berisi file, tapi `deliverableValid: false` dan
    `deliverableValidation: "entry_missing"` — itu **bukan kegagalan
@@ -1100,8 +1112,10 @@ Tulis `design/NN-<nama>.md` (lihat format di atas). Update
 Kirim PNG + `-ref.html` ke engineer (MEDIA: paths, satu per baris).
 Backend B: PNG per screen + `NN-<slug>-ref.html` + index
 `<project>-ref.html`; **tidak ada PDF** — kirim PNG
-saja. Sebut path Asli di `.open-design/NN-<slug>/exports/` **dan** linknya
-di `design/` (keduanya valid; engineer bisa pakai salah satu).
+saja. Sebut path asli artifact di `resolvedDir` project OD (dari
+`get_project`, format `<OD_DATA_DIR>/projects/<projectId>/<file>`)
+**dan** linknya di `design/` (keduanya valid; engineer bisa pakai
+salah satu).
 Backend C: kirim `previewUrl` (URL **lokal daemon**, berlaku untuk sesi
 daemon ini saja — ingatkan engineer untuk membuka via `get_run` lagi
 kalau sudah restart) + symlink `design/NN-<slug>-ref.html` +
@@ -1133,9 +1147,11 @@ hasil berubah menjadi pertanyaan tentang mengapa skill melompat ke depan.
 - Never membiarkan Open Design memakai token acak — selalu lewat design
   system yang dibangun dari `ui-context.md` (backend B) atau design
   system slug OD yang dipilih bersama engineer (backend C).
-- Never menulis artifact Backend B di luar `.open-design/` — artifact di
-  luar folder itu tidak terlihat di dashboard / Recents, jadi engineer
-  tidak bisa mengaudit atau berkomentar. `design/` hanya diisi via symlink
+- Never menulis artifact Backend B di luar project OD-nya — artifact
+  yang ditulis agen OD hidup di `resolvedDir` project itu (dari
+  `get_project`), bukan di folder `.open-design/` (itu path lama
+  backend pen.dev yang sudah diganti; lihat "Portability").
+  `design/` hanya diisi via symlink
   (atau copy fallback yang dicatat), tidak pernah artifact asli. Backend
   C: artifact ditulis agen OD ke project OD-nya — kamu tidak pernah
   menulis artifact ke `design/` selain via symlink.
@@ -1156,8 +1172,11 @@ hasil berubah menjadi pertanyaan tentang mengapa skill melompat ke depan.
 
 Any Agent Skills client on macOS, Linux, Windows. Backend B needs the Open
 Design MCP (VS Code, opencode, atau agent lain yang mendukung MCP) di
-Windows dan menulis ke output directory Open Design (default
-`.open-design/`, bisa diatur lewat `openDesign.outputDirectory`). Backend C
+Windows. Artifact yang ditulis agen OD hidup di direktori project OD
+(`get_project.resolvedDir`, format `<OD_DATA_DIR>/projects/<projectId>/`)
+— bukan di folder `.open-design/` seperti versi skill sebelumnya
+menulis (itu path lama backend pen.dev yang sudah tidak dipakai).
+Backend C
 needs daemon Open Design berjalan di host Linux dan MCP terkoneksi dari
 sesi agen — artifact ditulis ke `<OD data dir>/projects/<projectId>/` (di
 host ini `/root/open-design/.od/`), dan kontrak `design/` dijaga lewat

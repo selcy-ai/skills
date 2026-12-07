@@ -28,23 +28,30 @@ Kenapa bukan `od export` dengan Xvfb: Electron + Xvfb di host yang
 sudah menjalankan daemon adalah tumpukan tiga proses untuk satu PNG.
 Chromium playwright yang sudah di-cache adalah satu command.
 
-## 2. Route `full_plan` — chain-nya tidak spawn dari klien MCP eksternal
+## 2. `strategyTask.route: "full_plan"` — label kebijakan, bukan janji 2-run
 
-`start_run` kadang membagi rencana dan produksi ke dua run. Tanda
-`route: "full_plan"` di hasil `get_run`.
+**Koreksi yang terverifikasi** (daemon Linux source install,
+od-next-strategy v3.3.8, Des 2026): `route: "full_plan"` muncul pada
+**run biasa yang langsung menghasilkan artifact dalam satu run** —
+`artifactCount: 1`, `deliverableValid: true`, `inputStage: "request"`,
+`display.runIds` berisi **satu** run, `settlementReason: "ended"`,
+`executionIntent: "produce"`, tanpa `nextRunId` di `display`.
+Versi skill sebelumnya menulis bahwa `route: "full_plan"` selalu
+berarti rencana 2-run — **klaim itu salah** dan membuat engineer
+menunggu run kedua yang tidak datang.
 
-**Klien host** (opencode/VS Code memanggil OD dari dalam): run pertama
-`succeeded`, `artifactCount: 0`, `deliverableValidation:
-"no_artifact"`, dan `strategyTask.nextRunId` + `display.runIds`
-memuat run produksi. **Itu bukan kegagalan** — poll ke runId baru itu.
-Mulai `start_run` baru menggandakan kerja dan merusak rantai
-percakapan.
+**Tanda yang benar untuk 2-run sebenarnya:** `display.runIds`
+panjangnya **> 1** + `display.currentRunId` berpindah ke runId baru
+(`inputStage: "production"`), dan run pertama `artifactCount: 0` +
+`deliverableValidation: "no_artifact"`. **Itu bukan kegagalan** —
+poll ke runId baru itu sampai terminal. Memulai `start_run` baru
+menggandakan kerja dan merusak rantai percakapan.
 
-**Klien MCP eksternal** (Hermes atau agent lain yang memanggil tool
-`mcp__open_design__*`; payload run menunjukkan `clientType:
-"external_mcp"`): **chain produksi tidak spawn otomatis.** Run pertama
-terminal tanpa `nextRunId` dan tanpa artifact. Menunggu tidak
-memproduksi apa-apa.
+**Kapan 2-run dari klien MCP eksternal** (Hermes atau agent lain yang
+memanggil tool `mcp__open_design__*`; payload run menunjukkan
+`clientType: "external_mcp"`): kadang chain produksi tidak spawn
+otomatis — run pertama terminal tanpa run kedua dan tanpa artifact.
+Menunggu tidak memproduksi apa-apa.
 
 **Jalan yang terbukti (klien eksternal):** `start_run` sekali lagi di
 conversation yang sama — prompt cache masih panas (cache hit ~79%),
